@@ -1,12 +1,19 @@
 import type {
   CategoryDto,
   CreateCategoryInput,
+  CreateOrderInput,
   CreateProductInput,
+  DashboardSummaryDto,
   HealthResponse,
+  OrderDto,
+  OrderStatus,
+  PaginatedOrdersResponse,
   PaginatedProductsResponse,
+  PriceStatus,
   ProductDto,
   StoreDto,
   UpdateCategoryInput,
+  UpdateOrderInput,
   UpdateProductInput,
 } from '@hktvmall-oms/shared';
 
@@ -32,6 +39,9 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
 };
 
 export const fetchHealth = (): Promise<HealthResponse> => request<HealthResponse>('/health');
+
+export const fetchDashboardSummary = (): Promise<DashboardSummaryDto> =>
+  request<DashboardSummaryDto>('/dashboard/summary');
 
 export const fetchStores = (): Promise<StoreDto[]> => request<StoreDto[]>('/stores');
 
@@ -108,5 +118,75 @@ export const uploadProductImage = (id: string, file: File): Promise<ProductDto> 
 
 export const deleteProductImage = (id: string): Promise<ProductDto> =>
   request<ProductDto>(`/products/${id}/image`, {
+    method: 'DELETE',
+  });
+
+// --- Orders ---
+export const fetchOrders = (params: {
+  search?: string;
+  status?: OrderStatus | '';
+  priceStatus?: PriceStatus | '';
+  storeId?: string;
+  hasPdf?: 'true' | 'false' | '';
+  dateField?: 'deliveryDate' | 'pickupDate' | 'createdAt';
+  dateFrom?: string;
+  dateTo?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<PaginatedOrdersResponse> => {
+  const qs = new URLSearchParams();
+  if (params.search?.trim()) qs.set('search', params.search.trim());
+  if (params.status) qs.set('status', params.status);
+  if (params.priceStatus) qs.set('priceStatus', params.priceStatus);
+  if (params.storeId) qs.set('storeId', params.storeId);
+  if (params.hasPdf) qs.set('hasPdf', params.hasPdf);
+  if (params.dateField) qs.set('dateField', params.dateField);
+  if (params.dateFrom) qs.set('dateFrom', params.dateFrom);
+  if (params.dateTo) qs.set('dateTo', params.dateTo);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+  const query = qs.toString();
+  return request<PaginatedOrdersResponse>(`/orders${query ? `?${query}` : ''}`);
+};
+
+export const fetchOrder = (id: string): Promise<OrderDto> => request<OrderDto>(`/orders/${id}`);
+
+export const createOrder = (input: CreateOrderInput): Promise<OrderDto> =>
+  request<OrderDto>('/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+
+export const updateOrder = (id: string, input: UpdateOrderInput): Promise<OrderDto> =>
+  request<OrderDto>(`/orders/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+
+export const updateOrderStatus = (id: string, status: OrderStatus): Promise<OrderDto> =>
+  request<OrderDto>(`/orders/${id}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  });
+
+export const deleteOrder = (id: string): Promise<{ deleted: true }> =>
+  request<{ deleted: true }>(`/orders/${id}`, {
+    method: 'DELETE',
+  });
+
+export const uploadOrderPdf = (id: string, file: File): Promise<OrderDto> => {
+  const form = new FormData();
+  form.append('file', file);
+  return request<OrderDto>(`/orders/${id}/pdf`, {
+    method: 'POST',
+    body: form,
+  });
+};
+
+export const deleteOrderPdf = (id: string): Promise<OrderDto> =>
+  request<OrderDto>(`/orders/${id}/pdf`, {
     method: 'DELETE',
   });

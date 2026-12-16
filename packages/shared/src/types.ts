@@ -127,6 +127,42 @@ export interface OrderDto {
   notes: string | null;
   items?: OrderItemDto[];
   itemCount?: number;
+  totalQuantity?: number;
+  estimatedCostTotal?: number | null;
+  estimatedProfit?: number | null;
+  unmatchedItemCount?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PaginatedOrdersResponse {
+  items: OrderDto[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface DashboardSummaryDto {
+  counts: {
+    stores: number;
+    categories: number;
+    products: number;
+    orders: number;
+    orderItems: number;
+  };
+  metrics: {
+    totalOrders: number;
+    pendingPickupOrders: number;
+    totalEstimatedRevenue: number;
+    totalEstimatedCost: number;
+    totalEstimatedProfit: number;
+    profitMarginPct: number | null;
+    unmatchedOrdersCount: number;
+    ordersWithPdfCount: number;
+  };
+  statusBreakdown: Array<{
+    status: OrderStatus;
+    count: number;
+  }>;
+  recentOrders: OrderDto[];
 }

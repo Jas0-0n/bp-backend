@@ -70,7 +70,14 @@ export const createOrderSchema = z.object({
   discount: z.coerce.number().min(0).default(0),
   totalAmount: z.union([z.coerce.number().min(0), z.null()]).optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
+  priceStatus: z.enum(['UNMATCHED', 'PARTIAL', 'MATCHED', 'CONFIRMED']).optional(),
   items: z.array(orderItemInputSchema).min(1, '至少需加入一項商品明細'),
+});
+
+export const updateOrderSchema = createOrderSchema.partial();
+
+export const updateOrderStatusSchema = z.object({
+  status: z.enum(['PENDING_PICKUP', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'RETURNED']),
 });
 
 export type CreateStoreInput = z.infer<typeof createStoreSchema>;
@@ -80,3 +87,5 @@ export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
 export type OrderItemInput = z.infer<typeof orderItemInputSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
+export type UpdateOrderInput = z.infer<typeof updateOrderSchema>;
+export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;

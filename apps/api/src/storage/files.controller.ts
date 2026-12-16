@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Param, Res } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Param, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { StorageService } from './storage.service';
 
@@ -13,6 +13,8 @@ export class FilesController {
   async serveFile(
     @Param('folder') folder: string,
     @Param('filename') filename: string,
+    @Query('download') download: string | undefined,
+    @Query('name') displayName: string | undefined,
     @Res() res: Response,
   ) {
     if (!ALLOWED_FOLDERS.has(folder) || !SAFE_FILENAME_RE.test(filename)) {
@@ -26,6 +28,14 @@ export class FilesController {
     if (size !== undefined) {
       res.setHeader('Content-Length', String(size));
     }
+
+    const safeName = (displayName?.trim() || filename).replace(/[\r\n"]/g, '');
+    const encodedName = encodeURIComponent(safeName);
+    const disposition = download === '1' ? 'attachment' : 'inline';
+    res.setHeader(
+      'Content-Disposition',
+      `${disposition}; filename="${filename}"; filename*=UTF-8''${encodedName}`,
+    );
     res.setHeader('Cache-Control', 'private, max-age=300');
     stream.pipe(res);
   }
