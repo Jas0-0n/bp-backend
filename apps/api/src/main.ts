@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
 
-async function bootstrap() {
+const bootstrap = async () => {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
   const logger = new Logger('Bootstrap');
@@ -18,8 +18,8 @@ async function bootstrap() {
   });
 
   const port = Number(config.get<string>('PORT', '3001'));
-  await app.listen(port);
-  logger.log(`API listening on http://localhost:${port}/api`);
-}
+  await app.listen(port, '0.0.0.0');
+  logger.log(`API listening on http://0.0.0.0:${port}/api`);
+};
 
-bootstrap();
+void bootstrap();

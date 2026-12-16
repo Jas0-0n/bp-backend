@@ -1,5 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import type { HealthResponse } from '@hktvmall-oms/shared';
+import { Public } from '../auth/public.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 
@@ -10,6 +11,7 @@ export class HealthController {
     private readonly storage: StorageService,
   ) {}
 
+  @Public()
   @Get()
   async check(): Promise<HealthResponse> {
     const driver = this.storage.driverType;

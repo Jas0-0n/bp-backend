@@ -7,6 +7,7 @@ import {
   updateProduct,
   uploadProductImage,
 } from '@/lib/api';
+import { resolveFileUrl } from '@/lib/auth-storage';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -81,7 +82,7 @@ export const ProductFormDialog = ({
       setNotes(editingProduct.notes ?? '');
       setIsActive(editingProduct.isActive);
       setAliases(editingProduct.hktvAliases ?? []);
-      setPreviewUrl(editingProduct.imageUrl);
+      setPreviewUrl(resolveFileUrl(editingProduct.imageUrl));
     } else {
       setSkuCode(initialValues?.skuCode ?? '');
       setName(initialValues?.name ?? '');

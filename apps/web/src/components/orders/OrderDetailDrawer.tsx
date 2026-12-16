@@ -22,6 +22,7 @@ import {
   updateOrderStatus,
   uploadOrderPdf,
 } from '@/lib/api';
+import { appendQueryParams, resolveFileUrl } from '@/lib/auth-storage';
 import {
   ORDER_STATUS_OPTIONS,
   PRICE_STATUS_META,
@@ -73,8 +74,12 @@ export const OrderDetailDrawer = ({
       ? (profitVal / order.totalAmount) * 100
       : null;
 
-  const downloadUrl = order.pdfUrl
-    ? `${order.pdfUrl}?download=1&name=${encodeURIComponent(order.pdfFilename ?? `${order.orderNo}.pdf`)}`
+  const resolvedPdfUrl = resolveFileUrl(order.pdfUrl);
+  const downloadUrl = resolvedPdfUrl
+    ? appendQueryParams(resolvedPdfUrl, {
+        download: '1',
+        name: order.pdfFilename ?? `${order.orderNo}.pdf`,
+      })
     : null;
 
   const handleStatusChange = async (nextStatus: OrderStatus) => {
@@ -290,7 +295,7 @@ export const OrderDetailDrawer = ({
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted/30">
                         {matched?.imageUrl ? (
                           <img
-                            src={matched.imageUrl}
+                            src={resolveFileUrl(matched.imageUrl) ?? undefined}
                             alt={matched.name}
                             className="h-full w-full object-cover"
                           />
@@ -410,10 +415,10 @@ export const OrderDetailDrawer = ({
                   <FileUp className="h-3.5 w-3.5" />
                   {order.pdfUrl ? '替換 PDF' : '上傳 PDF'}
                 </Button>
-                {order.pdfUrl && (
+                {resolvedPdfUrl && (
                   <>
                     <Button variant="outline" size="sm" className="h-7 px-2 text-xs" asChild>
-                      <a href={order.pdfUrl} target="_blank" rel="noreferrer">
+                      <a href={resolvedPdfUrl} target="_blank" rel="noreferrer">
                         <ExternalLink className="h-3.5 w-3.5" /> 新分頁
                       </a>
                     </Button>
@@ -439,10 +444,10 @@ export const OrderDetailDrawer = ({
               </div>
             </div>
 
-            {order.pdfUrl ? (
+            {resolvedPdfUrl ? (
               <iframe
-                key={order.pdfUrl}
-                src={order.pdfUrl}
+                key={resolvedPdfUrl}
+                src={resolvedPdfUrl}
                 title={`訂單 PDF - ${order.orderNo}`}
                 className="h-full w-full flex-1 border-0 bg-white"
               />

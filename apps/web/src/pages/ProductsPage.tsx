@@ -15,6 +15,7 @@ import {
 import type { CategoryDto, ProductDto } from '@hktvmall-oms/shared';
 import type { AdminOutletContext } from '@/components/layout/AdminLayout';
 import { deleteProduct, fetchCategories, fetchProducts } from '@/lib/api';
+import { resolveFileUrl } from '@/lib/auth-storage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -280,7 +281,7 @@ export const ProductsPage = () => {
                               <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-md border bg-muted/30">
                                 {p.imageUrl ? (
                                   <img
-                                    src={p.imageUrl}
+                                    src={resolveFileUrl(p.imageUrl) ?? undefined}
                                     alt={p.name}
                                     className="h-full w-full object-cover"
                                   />

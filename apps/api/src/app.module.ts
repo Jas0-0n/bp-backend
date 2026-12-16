@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './prisma/prisma.module';
+import { AuthModule } from './auth/auth.module';
 import { StorageModule } from './storage/storage.module';
 import { HealthModule } from './health/health.module';
 import { StoresModule } from './stores/stores.module';
@@ -16,6 +17,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
       envFilePath: ['../../.env.local', '.env.local', '.env', '../../.env'],
     }),
     PrismaModule,
+    AuthModule,
     StorageModule,
     HealthModule,
     StoresModule,

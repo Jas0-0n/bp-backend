@@ -1,0 +1,16 @@
+.git
+.gitignore
+.neon
+.env
+.env.*
+!.env.example
+node_modules
+**/node_modules
+**/dist
+**/.vite
+apps/api/uploads
+apps/api/secrets
+apps/web
+*.log
+README.md
+docker-compose.yml

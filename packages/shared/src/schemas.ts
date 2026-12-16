@@ -88,6 +88,22 @@ export const updateOrderStatusSchema = z.object({
   status: z.enum(['PENDING_PICKUP', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'RETURNED']),
 });
 
+export const setupAdminSchema = z.object({
+  name: z.string().trim().min(1, '請輸入管理員名稱').max(80),
+  email: z.string().trim().email('請輸入有效的 Email 格式').max(120),
+  password: z.string().min(8, '密碼長度至少需要 8 個字元').max(128),
+});
+
+export const loginSchema = z.object({
+  email: z.string().trim().email('請輸入有效的 Email 格式'),
+  password: z.string().min(1, '請輸入密碼'),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, '請輸入目前密碼'),
+  newPassword: z.string().min(8, '新密碼長度至少需要 8 個字元').max(128),
+});
+
 export type CreateStoreInput = z.infer<typeof createStoreSchema>;
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
@@ -97,3 +113,6 @@ export type OrderItemInput = z.infer<typeof orderItemInputSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderSchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
+export type SetupAdminInput = z.infer<typeof setupAdminSchema>;
+export type LoginInput = z.infer<typeof loginSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

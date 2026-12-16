@@ -108,18 +108,45 @@ pnpm dev
 
 ---
 
-## 雲端儲存切換說明（Local ↔ GCP Cloud Storage）
+## 雲端儲存切換說明（Local ↔ Neon Object Storage S3 ↔ GCP Cloud Storage）
 
-系統預設將產品圖片與訂單 PDF 存放在本機 `apps/api/uploads/`（已加入 `.gitignore`）。
-日後切換至 **GCP Cloud Storage** 時，只需在 `apps/api/.env` 設定：
+系統透過 `StorageService` 支援 3 種儲存驅動（檔案讀取均經短效 HMAC 簽章或 JWT 保護，禁止未授權存取）：
 
-```env
-STORAGE_DRIVER=gcs
-GCS_BUCKET_NAME=你的私密Bucket名稱
-GOOGLE_APPLICATION_CREDENTIALS=./secrets/gcp-key.json
-```
+| `STORAGE_DRIVER` | 適用環境 | 所需環境變數 |
+| :--- | :--- | :--- |
+| **`local`**（預設） | 本機開發 | `LOCAL_UPLOAD_DIR=./uploads` |
+| **`s3`**（推薦上雲） | **Neon Object Storage**（本專案已內建私有 `uploads` bucket）、Cloudflare R2、AWS S3 | `S3_BUCKET_NAME=uploads` ＋ `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_ENDPOINT_URL_S3` / `AWS_REGION`（已由 `neon init` 自動寫入 `.env.local`） |
+| **`gcs`** | **GCP Cloud Storage** | `GCS_BUCKET_NAME` ＋ `GOOGLE_APPLICATION_CREDENTIALS`（或於 Cloud Run 直接掛載 Service Account IAM 權限） |
 
-> ⚠️ **安全提醒**：`.env`、`.env.local`、`.neon`、`apps/api/secrets/` 與 `apps/api/uploads/` 皆已排除於 `.gitignore`，切勿將任何資料庫連線字串、GCP JSON 金鑰或含客戶資料的訂單 PDF 提交至 Git。
+> ⚠️ **安全與私隱提醒（PDPO）**：`.env`、`.env.local`、`.neon`、`apps/api/secrets/` 與 `apps/api/uploads/` 皆已排除於 `.gitignore`。首次開啟後台（`/login`）時請建立你的管理員電郵與密碼，正式上線務必設定 32 字元以上的隨機 `JWT_SECRET`。
+
+---
+
+## 雲端正式部署指南
+
+### 1. 後端部署（擇一：GCP Cloud Run / Render / Railway）
+本專案根目錄已備妥多階段 [Dockerfile](apps/api/Dockerfile)（自動執行 `prisma migrate deploy` 後啟動 NestJS）與 [render.yaml](render.yaml)：
+
+* **GCP Cloud Run（香港機房 `asia-east2`）**：
+  ```bash
+  gcloud run deploy hktvmall-oms-api \
+    --source . \
+    --region asia-east2 \
+    --port 3001 \
+    --allow-unauthenticated
+  ```
+  *(使用 `apps/api/Dockerfile` 建置，並設定下方環境變數)*
+* **Render**：於 Render Dashboard 選擇 **New → Blueprint**，連結此 GitHub Repo 即可自動讀取 `render.yaml` 部署至新加坡節點。
+* **Railway**：新增 Service 連結此 Repo，於 Settings 指定 Dockerfile Path 為 `apps/api/Dockerfile`。
+
+**後端必填環境變數**：
+`DATABASE_URL`、`DATABASE_URL_UNPOOLED`、`JWT_SECRET`、`CORS_ORIGIN`（填入 Vercel 網址）、`STORAGE_DRIVER`（`s3` 或 `gcs`）及對應的儲存金鑰。
+
+### 2. 前端部署（Vercel）
+1. 至 Vercel 匯入此 GitHub Repo，將 **Root Directory** 設為 `apps/web`（已內建 [vercel.json](apps/web/vercel.json) 處理 SPA 路由）。
+2. 設定 Build Command：`cd ../.. && pnpm build:shared && pnpm --filter @hktvmall-oms/web build`；Output Directory：`dist`。
+3. 新增環境變數：`VITE_API_BASE_URL=https://你的後端網址/api`。
+4. 部署完成後，把產生的 Vercel 網址填入後端 `CORS_ORIGIN` 即可使用！
 
 ---
 
@@ -129,4 +156,4 @@ GOOGLE_APPLICATION_CREDENTIALS=./secrets/gcp-key.json
 - [x] **Stage 2**：`StorageService` 抽象層、三級分類樹 CRUD、產品 SKU 管理（含售價／成本／毛利率）與產品圖片上傳
 - [x] **Stage 3**：HKTV Mall 商戶歷史訂單管理、Upload PDF 與內嵌預覽、營收毛利儀表板
 - [x] **Stage 4**：出貨運單 PDF 自動解析（括號前綴 SKU 精準配對與歷史回溯配對）
-- [ ] **Stage 5**：後台登入保護（PDPO 私隱防護）、GCP Cloud Storage 切換與雲端正式部署（Vercel + Cloud Run）
+- [x] **Stage 5**：強制登入保護（PDPO 私隱防護 + 短效簽章檔案預覽）、三模式雲端儲存（Local / Neon S3 / GCP GCS）與雲端部署配置（Vercel + Cloud Run / Render / Railway）

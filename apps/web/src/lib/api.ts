@@ -1,10 +1,15 @@
 import type {
+  AuthResponseDto,
+  AuthStatusDto,
+  AuthUserDto,
   CategoryDto,
+  ChangePasswordInput,
   CreateCategoryInput,
   CreateOrderInput,
   CreateProductInput,
   DashboardSummaryDto,
   HealthResponse,
+  LoginInput,
   OrderDto,
   OrderStatus,
   PaginatedOrdersResponse,
@@ -13,17 +18,37 @@ import type {
   PriceStatus,
   ProductDto,
   RematchResultDto,
+  SetupAdminInput,
   StoreDto,
   UpdateCategoryInput,
   UpdateOrderInput,
   UpdateProductInput,
 } from '@hktvmall-oms/shared';
+import { getAuthToken } from '@/lib/auth-storage';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api';
 
-const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
-  const res = await fetch(`${API_BASE}${path}`, init);
+const request = async <T>(
+  path: string,
+  init?: RequestInit,
+  options?: { skipAuthEvent?: boolean },
+): Promise<T> => {
+  const token = getAuthToken();
+  const headers = new Headers(init?.headers);
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+  });
+
   if (!res.ok) {
+    if (res.status === 401 && !options?.skipAuthEvent) {
+      window.dispatchEvent(new CustomEvent('oms:unauthorized'));
+    }
+
     let message = `HTTP ${res.status}`;
     try {
       const body = (await res.json()) as { message?: string | string[] };
@@ -40,7 +65,45 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
   return res.json() as Promise<T>;
 };
 
-export const fetchHealth = (): Promise<HealthResponse> => request<HealthResponse>('/health');
+// --- Auth ---
+export const fetchAuthStatus = (): Promise<AuthStatusDto> =>
+  request<AuthStatusDto>('/auth/status', undefined, { skipAuthEvent: true });
+
+export const setupAdmin = (input: SetupAdminInput): Promise<AuthResponseDto> =>
+  request<AuthResponseDto>(
+    '/auth/setup',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    { skipAuthEvent: true },
+  );
+
+export const login = (input: LoginInput): Promise<AuthResponseDto> =>
+  request<AuthResponseDto>(
+    '/auth/login',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+    { skipAuthEvent: true },
+  );
+
+export const fetchMe = (): Promise<AuthUserDto> =>
+  request<AuthUserDto>('/auth/me', undefined, { skipAuthEvent: true });
+
+export const changePassword = (input: ChangePasswordInput): Promise<{ updated: true }> =>
+  request<{ updated: true }>('/auth/password', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+
+// --- Health & Dashboard & Stores ---
+export const fetchHealth = (): Promise<HealthResponse> =>
+  request<HealthResponse>('/health', undefined, { skipAuthEvent: true });
 
 export const fetchDashboardSummary = (): Promise<DashboardSummaryDto> =>
   request<DashboardSummaryDto>('/dashboard/summary');

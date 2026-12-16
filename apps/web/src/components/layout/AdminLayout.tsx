@@ -3,19 +3,24 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Database,
   HardDrive,
+  KeyRound,
   LayoutDashboard,
+  LogOut,
   Menu,
   Package,
   RefreshCw,
+  ShieldCheck,
   ShoppingBag,
   X,
 } from 'lucide-react';
 import type { HealthResponse } from '@hktvmall-oms/shared';
+import { useAuth } from '@/contexts/AuthContext';
 import { fetchHealth } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { ChangePasswordDialog } from '@/components/auth/ChangePasswordDialog';
 
 const NAV_ITEMS = [
   { to: '/', label: '總覽儀表板', icon: LayoutDashboard, end: true },
@@ -29,6 +34,12 @@ const PAGE_TITLES: Record<string, string> = {
   '/products': '產品庫管理 (SKU)',
 };
 
+const STORAGE_LABELS = {
+  local: 'Local 本機',
+  s3: 'Neon / S3 雲端',
+  gcs: 'GCP GCS',
+} as const;
+
 export interface AdminOutletContext {
   health: HealthResponse | null;
   healthError: string | null;
@@ -38,7 +49,9 @@ export interface AdminOutletContext {
 
 export const AdminLayout = () => {
   const location = useLocation();
+  const { user, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pwdDialogOpen, setPwdDialogOpen] = useState(false);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [loadingHealth, setLoadingHealth] = useState(true);
@@ -62,6 +75,7 @@ export const AdminLayout = () => {
   }, []);
 
   const pageTitle = PAGE_TITLES[location.pathname] ?? 'HKTV Mall 訂單管理';
+  const driverLabel = health ? STORAGE_LABELS[health.storage.driver] : '—';
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-card">
@@ -71,7 +85,7 @@ export const AdminLayout = () => {
         </div>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold leading-tight">HKTV Mall OMS</p>
-          <p className="truncate text-xs text-muted-foreground">個人訂單管理後台</p>
+          <p className="truncate text-xs text-muted-foreground">商戶訂單管理後台</p>
         </div>
       </div>
 
@@ -99,7 +113,7 @@ export const AdminLayout = () => {
         ))}
       </nav>
 
-      <div className="p-3">
+      <div className="p-3 space-y-2.5">
         <div className="rounded-lg border bg-muted/40 p-3 text-xs space-y-2">
           <div className="flex items-center justify-between">
             <span className="font-medium text-foreground">系統連線狀態</span>
@@ -128,11 +142,36 @@ export const AdminLayout = () => {
             <span className="flex items-center gap-1.5 text-muted-foreground">
               <HardDrive className="h-3.5 w-3.5" /> 儲存驅動
             </span>
-            <Badge variant="secondary">
-              {health?.storage.driver === 'gcs' ? 'GCP GCS' : 'Local 本機'}
-            </Badge>
+            <Badge variant="secondary">{driverLabel}</Badge>
           </div>
         </div>
+
+        {user && (
+          <div className="rounded-lg border p-2.5 text-xs space-y-2">
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-foreground">{user.name}</p>
+              <p className="truncate text-[11px] text-muted-foreground">{user.email}</p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 flex-1 px-2 text-[11px]"
+                onClick={() => setPwdDialogOpen(true)}
+              >
+                <KeyRound className="h-3 w-3" /> 改密碼
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-[11px] text-muted-foreground hover:text-destructive"
+                onClick={logout}
+              >
+                <LogOut className="h-3 w-3" /> 登出
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -176,8 +215,8 @@ export const AdminLayout = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            <Badge variant="outline" className="hidden sm:inline-flex">
-              Stage 4 · PDF 自動解析與配對
+            <Badge variant="success" className="hidden sm:inline-flex gap-1">
+              <ShieldCheck className="h-3 w-3" /> v1.0 · 已啟用登入保護
             </Badge>
           </div>
         </header>
@@ -195,6 +234,8 @@ export const AdminLayout = () => {
           />
         </main>
       </div>
+
+      <ChangePasswordDialog open={pwdDialogOpen} onOpenChange={setPwdDialogOpen} />
     </div>
   );
-}
+};

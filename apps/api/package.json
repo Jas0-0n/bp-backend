@@ -15,6 +15,7 @@
     "prisma:studio": "node --env-file-if-exists=../../.env.local --env-file-if-exists=.env ./node_modules/prisma/build/index.js studio"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1191.0",
     "@google-cloud/storage": "^9.1.0",
     "@hktvmall-oms/shared": "workspace:*",
     "@nestjs/common": "^11.0.12",

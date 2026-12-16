@@ -23,6 +23,19 @@ enum PriceStatus {
   CONFIRMED
 }
 
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         String   @default("ADMIN")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("users")
+}
+
 model Store {
   id           String   @id @default(cuid())
   platform     String   @default("HKTVMALL")

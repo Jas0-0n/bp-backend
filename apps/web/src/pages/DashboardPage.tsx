@@ -270,7 +270,7 @@ export const DashboardPage = () => {
               <p className="font-medium">NestJS 後端 API & Neon PostgreSQL</p>
               <p className="text-xs text-muted-foreground">
                 {health?.database.connected
-                  ? `連線正常 · 儲存驅動：${health.storage.driver === 'gcs' ? 'GCP Cloud Storage' : 'Local 本機'} · 商戶數：${counts?.stores ?? 0}`
+                  ? `連線正常 · 儲存驅動：${health.storage.driver === 'gcs' ? 'GCP Cloud Storage' : health.storage.driver === 's3' ? 'Neon / S3 雲端儲存' : 'Local 本機'} · 商戶數：${counts?.stores ?? 0}`
                   : healthError
                     ? `無法連上後端 API：${healthError}`
                     : `資料庫未連線：${health?.database.error ?? '請檢查 DATABASE_URL'}`}

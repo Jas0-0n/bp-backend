@@ -1,4 +1,21 @@
-export type StorageDriver = 'local' | 'gcs';
+export type StorageDriver = 'local' | 's3' | 'gcs';
+
+export interface AuthUserDto {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  createdAt: string;
+}
+
+export interface AuthStatusDto {
+  initialized: boolean;
+}
+
+export interface AuthResponseDto {
+  token: string;
+  user: AuthUserDto;
+}
 
 export type OrderStatus =
   | 'PENDING_PICKUP'
