@@ -36,7 +36,7 @@ export interface AdminOutletContext {
   refreshHealth: () => Promise<void>;
 }
 
-export function AdminLayout() {
+export const AdminLayout = () => {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -177,7 +177,7 @@ export function AdminLayout() {
 
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="hidden sm:inline-flex">
-              Stage 1 · 基礎骨架就緒
+              Stage 2 · 產品庫與分類樹
             </Badge>
           </div>
         </header>

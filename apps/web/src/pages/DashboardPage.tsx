@@ -1,4 +1,4 @@
-import { useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -6,15 +6,16 @@ import {
   Package,
   ShoppingBag,
   Tags,
-  FileText,
+  Store,
   RefreshCw,
+  ArrowRight,
 } from 'lucide-react';
 import type { AdminOutletContext } from '@/components/layout/AdminLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
-export function DashboardPage() {
+export const DashboardPage = () => {
   const { health, healthError, loadingHealth, refreshHealth } =
     useOutletContext<AdminOutletContext>();
 
@@ -24,7 +25,7 @@ export function DashboardPage() {
     {
       label: '歷史訂單數',
       value: counts ? String(counts.orders) : '—',
-      sub: 'HKTV Mall 訂單紀錄',
+      sub: 'HKTV Mall 商戶出貨單',
       icon: ShoppingBag,
     },
     {
@@ -34,16 +35,16 @@ export function DashboardPage() {
       icon: Package,
     },
     {
-      label: '產品分類',
+      label: '三級分類節點',
       value: counts ? String(counts.categories) : '—',
-      sub: '自訂分類標籤',
+      sub: 'Level 1 / 2 / 3 分類樹',
       icon: Tags,
     },
     {
-      label: '訂單明細筆數',
-      value: counts ? String(counts.orderItems) : '—',
-      sub: '已關聯購買明細',
-      icon: FileText,
+      label: '已連結商戶',
+      value: counts ? String(counts.stores) : '—',
+      sub: '飲勝 Wine & Spirits 等',
+      icon: Store,
     },
   ];
 
@@ -53,13 +54,20 @@ export function DashboardPage() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight">歡迎回來</h2>
           <p className="text-sm text-muted-foreground">
-            HKTV Mall 個人訂單與產品 SKU 管理後台（Monorepo + NestJS + PostgreSQL）
+            HKTV Mall 商戶訂單與產品 SKU 管理後台（Monorepo + NestJS + Neon PostgreSQL）
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void refreshHealth()} disabled={loadingHealth}>
-          <RefreshCw className={loadingHealth ? 'animate-spin' : ''} />
-          重新檢測連線
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => void refreshHealth()} disabled={loadingHealth}>
+            <RefreshCw className={loadingHealth ? 'animate-spin' : ''} />
+            重新檢測連線
+          </Button>
+          <Button size="sm" asChild>
+            <Link to="/products">
+              管理產品庫 (SKU) <ArrowRight className="h-4 w-4" />
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {/* KPI cards */}
@@ -83,8 +91,8 @@ export function DashboardPage() {
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-base">Stage 1 地基狀態檢查</CardTitle>
-              <CardDescription>確認前後端通訊、共用型別、PostgreSQL 與儲存設定是否正常</CardDescription>
+              <CardTitle className="text-base">系統狀態檢查</CardTitle>
+              <CardDescription>確認前後端通訊、Neon PostgreSQL 與 StorageService 狀態</CardDescription>
             </div>
             {health?.database.connected ? (
               <Badge variant="success" className="gap-1">
@@ -102,13 +110,13 @@ export function DashboardPage() {
             <div className="flex items-center gap-2.5">
               <Database className="h-4 w-4 text-muted-foreground" />
               <div>
-                <p className="font-medium">NestJS 後端 API & PostgreSQL</p>
+                <p className="font-medium">NestJS 後端 API & Neon PostgreSQL</p>
                 <p className="text-xs text-muted-foreground">
                   {health?.database.connected
                     ? `連線正常（最後檢查：${new Date(health.timestamp).toLocaleTimeString('zh-HK')}）`
                     : healthError
                       ? `無法連上後端 API：${healthError}`
-                      : `資料庫尚未連線：${health?.database.error ?? '請確認 PostgreSQL 已啟動並設定 DATABASE_URL'}`}
+                      : `資料庫尚未連線：${health?.database.error ?? '請確認 DATABASE_URL 設定'}`}
                 </p>
               </div>
             </div>

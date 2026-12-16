@@ -1,7 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './prisma/prisma.module';
+import { StorageModule } from './storage/storage.module';
 import { HealthModule } from './health/health.module';
+import { StoresModule } from './stores/stores.module';
+import { CategoriesModule } from './categories/categories.module';
+import { ProductsModule } from './products/products.module';
 
 @Module({
   imports: [
@@ -10,7 +14,11 @@ import { HealthModule } from './health/health.module';
       envFilePath: ['../../.env.local', '.env.local', '.env', '../../.env'],
     }),
     PrismaModule,
+    StorageModule,
     HealthModule,
+    StoresModule,
+    CategoriesModule,
+    ProductsModule,
   ],
 })
 export class AppModule {}

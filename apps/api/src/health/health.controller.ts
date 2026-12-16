@@ -1,19 +1,18 @@
 import { Controller, Get } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { HealthResponse, StorageDriver } from '@hktvmall-oms/shared';
+import type { HealthResponse } from '@hktvmall-oms/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { StorageService } from '../storage/storage.service';
 
 @Controller('health')
 export class HealthController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    private readonly storage: StorageService,
   ) {}
 
   @Get()
   async check(): Promise<HealthResponse> {
-    const rawDriver = this.config.get<string>('STORAGE_DRIVER', 'local');
-    const driver: StorageDriver = rawDriver === 'gcs' ? 'gcs' : 'local';
+    const driver = this.storage.driverType;
 
     try {
       await this.prisma.$queryRaw`SELECT 1`;
