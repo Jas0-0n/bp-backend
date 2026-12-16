@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.vite/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+apps/api/secrets/
+*.pem
+*.key
+
+# Local uploaded files (PDFs & product images)
+apps/api/uploads/
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+.neon

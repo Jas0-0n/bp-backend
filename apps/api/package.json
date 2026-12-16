@@ -1,0 +1,39 @@
+{
+  "name": "@hktvmall-oms/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "nest build",
+    "dev": "nest start --watch",
+    "start": "nest start",
+    "start:prod": "node dist/main",
+    "prisma:generate": "node --env-file-if-exists=../../.env.local --env-file-if-exists=.env ./node_modules/prisma/build/index.js generate",
+    "prisma:migrate": "node --env-file-if-exists=../../.env.local --env-file-if-exists=.env ./node_modules/prisma/build/index.js migrate dev",
+    "prisma:deploy": "node --env-file-if-exists=../../.env.local --env-file-if-exists=.env ./node_modules/prisma/build/index.js migrate deploy",
+    "prisma:push": "node --env-file-if-exists=../../.env.local --env-file-if-exists=.env ./node_modules/prisma/build/index.js db push",
+    "prisma:seed": "node --env-file-if-exists=../../.env.local --env-file-if-exists=.env -r ts-node/register prisma/seed.ts",
+    "prisma:studio": "node --env-file-if-exists=../../.env.local --env-file-if-exists=.env ./node_modules/prisma/build/index.js studio"
+  },
+  "dependencies": {
+    "@google-cloud/storage": "^9.1.0",
+    "@hktvmall-oms/shared": "workspace:*",
+    "@nestjs/common": "^11.0.12",
+    "@nestjs/config": "^4.0.2",
+    "@nestjs/core": "^11.0.12",
+    "@nestjs/platform-express": "^11.0.12",
+    "@prisma/client": "^6.6.0",
+    "multer": "^2.5.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.6",
+    "@types/express": "^5.0.1",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^22.14.0",
+    "prisma": "^6.6.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.8.2"
+  }
+}

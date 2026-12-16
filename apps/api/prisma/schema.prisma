@@ -1,0 +1,146 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum OrderStatus {
+  PENDING_PICKUP
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURNED
+}
+
+enum PriceStatus {
+  UNMATCHED
+  PARTIAL
+  MATCHED
+  CONFIRMED
+}
+
+model Store {
+  id           String   @id @default(cuid())
+  platform     String   @default("HKTVMALL")
+  merchantCode String   @unique
+  name         String
+  isActive     Boolean  @default(true)
+  orders       Order[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("stores")
+}
+
+model Category {
+  id        String     @id @default(cuid())
+  code      String?    @unique
+  name      String
+  level     Int        @default(1)
+  parentId  String?
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  Category[] @relation("CategoryTree")
+  path      String     @default("/")
+  sortOrder Int        @default(0)
+  color     String     @default("#64748b")
+  isActive  Boolean    @default(true)
+  products  Product[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([parentId, name])
+  @@index([parentId])
+  @@index([level])
+  @@index([path])
+  @@map("categories")
+}
+
+model Product {
+  id           String      @id @default(cuid())
+  skuCode      String      @unique
+  name         String
+  brand        String?
+  categoryId   String?
+  category     Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  defaultPrice Decimal     @db.Decimal(10, 2)
+  costPrice    Decimal?    @db.Decimal(10, 2)
+  unit         String?
+  imageKey     String?
+  hktvAliases  String[]    @default([])
+  notes        String?
+  isActive     Boolean     @default(true)
+  orderItems   OrderItem[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([categoryId])
+  @@index([name])
+  @@index([brand])
+  @@map("products")
+}
+
+model Order {
+  id               String      @id @default(cuid())
+  orderNo          String      @unique
+  storeId          String?
+  store            Store?      @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  status           OrderStatus @default(PENDING_PICKUP)
+  waybillNo        String?     @unique
+  deliveryCode     String?
+  routeCode        String?
+  packingColor     String?
+  handlingTag      String?
+  customerName     String?
+  shippingAddress  String?
+  deliveryDistrict String?
+  sortingZone      String?
+  pickupDate       DateTime?
+  pickupBatch      String?
+  deliveryDate     DateTime?
+  deliveryTimeSlot String?
+  orderDate        DateTime?
+  shippingFee      Decimal     @default(0) @db.Decimal(10, 2)
+  discount         Decimal     @default(0) @db.Decimal(10, 2)
+  totalAmount      Decimal?    @db.Decimal(10, 2)
+  priceStatus      PriceStatus @default(UNMATCHED)
+  pdfKey           String?
+  pdfFilename      String?
+  rawExtractedData Json?
+  notes            String?
+  items            OrderItem[]
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  @@index([storeId])
+  @@index([pickupDate])
+  @@index([deliveryDate])
+  @@index([orderDate])
+  @@index([status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id               String   @id @default(cuid())
+  orderId          String
+  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lineIndex        Int      @default(1)
+  extractedSkuCode String?
+  productId        String?
+  product          Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  rawName          String?
+  quantity         Int
+  unitPrice        Decimal? @db.Decimal(10, 2)
+  costPrice        Decimal? @db.Decimal(10, 2)
+  subtotal         Decimal? @db.Decimal(10, 2)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([extractedSkuCode])
+  @@map("order_items")
+}

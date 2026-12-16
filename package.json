@@ -1,0 +1,37 @@
+{
+  "name": "hktvmall-oms",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.6.5",
+  "pnpm": {
+    "overrides": {
+      "rollup": "npm:@rollup/wasm-node@^4.40.0"
+    },
+    "onlyBuiltDependencies": [
+      "@nestjs/core",
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma"
+    ]
+  },
+  "scripts": {
+    "build:shared": "pnpm --filter @hktvmall-oms/shared build",
+    "dev:api": "pnpm --filter @hktvmall-oms/api dev",
+    "dev:web": "pnpm --filter @hktvmall-oms/web dev",
+    "dev": "pnpm --parallel --filter @hktvmall-oms/api --filter @hktvmall-oms/web dev",
+    "build": "pnpm build:shared && pnpm --filter @hktvmall-oms/api build && pnpm --filter @hktvmall-oms/web build",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:generate": "pnpm --filter @hktvmall-oms/api prisma:generate",
+    "db:migrate": "pnpm --filter @hktvmall-oms/api prisma:migrate",
+    "db:deploy": "pnpm --filter @hktvmall-oms/api prisma:deploy",
+    "db:push": "pnpm --filter @hktvmall-oms/api prisma:push",
+    "db:seed": "pnpm --filter @hktvmall-oms/api prisma:seed",
+    "db:studio": "pnpm --filter @hktvmall-oms/api prisma:studio"
+  },
+  "dependencies": {
+    "@neon/config": "^1.16.0",
+    "@neon/env": "^2.1.27"
+  }
+}
