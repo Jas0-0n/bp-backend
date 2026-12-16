@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Search,
   ShoppingBag,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import type {
@@ -29,6 +30,7 @@ import {
   fetchOrders,
   fetchProducts,
   fetchStores,
+  rematchUnmatchedOrders,
 } from '@/lib/api';
 import {
   ORDER_STATUS_META,
@@ -78,6 +80,8 @@ export const OrdersPage = () => {
   const [dateTo, setDateTo] = useState('');
 
   const [loading, setLoading] = useState(true);
+  const [rematching, setRematching] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -157,6 +161,25 @@ export const OrdersPage = () => {
     await Promise.all([loadOrders(), refreshHealth()]);
   };
 
+  const handleRematchAll = async () => {
+    setRematching(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await rematchUnmatchedOrders();
+      await handleRefreshAll();
+      setNotice(
+        res.matchedItemsCount > 0
+          ? `回溯配對完成：已配對 ${res.matchedItemsCount} 筆明細、更新 ${res.updatedOrdersCount} 張訂單金額與毛利（剩餘 ${res.remainingUnmatchedItems} 筆未配對）。`
+          : `目前沒有新的可配對明細（尚有 ${res.remainingUnmatchedItems} 筆明細待至產品庫建立對應 SKU）。`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '回溯配對 SKU 失敗');
+    } finally {
+      setRematching(false);
+    }
+  };
+
   const handleDeleteOrder = async (order: OrderDto) => {
     const ok = window.confirm(`確定要刪除訂單「${order.orderNo}」及關聯 PDF 附件嗎？此動作無法復原。`);
     if (!ok) return;
@@ -197,9 +220,17 @@ export const OrdersPage = () => {
             管理商戶出貨運單、上傳與內嵌預覽 PDF，並關聯產品庫 SKU 估算每張單的營業額與毛利
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            disabled={rematching}
+            onClick={() => void handleRematchAll()}
+            title="依最新產品庫自動回溯配對所有歷史未配對 SKU 明細"
+          >
+            <Sparkles /> {rematching ? '回溯配對中...' : '回溯配對未配對 SKU'}
+          </Button>
           <Button variant="outline" onClick={() => openCreateForm(true)}>
-            <FileUp /> Upload PDF 建單
+            <FileUp /> Upload PDF 解析建單
           </Button>
           <Button onClick={() => openCreateForm(false)}>
             <Plus /> 新增訂單
@@ -339,6 +370,12 @@ export const OrdersPage = () => {
           </div>
         </CardContent>
       </Card>
+
+      {notice && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          {notice}
+        </div>
+      )}
 
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">

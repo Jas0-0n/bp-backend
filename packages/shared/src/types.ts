@@ -166,3 +166,50 @@ export interface DashboardSummaryDto {
   }>;
   recentOrders: OrderDto[];
 }
+
+export type SkuMatchType = 'EXACT_SKU' | 'ALIAS' | 'NAME' | 'UNMATCHED';
+
+export interface ParsedWaybillItemDto {
+  lineIndex: number;
+  extractedSkuCode: string | null;
+  rawName: string;
+  quantity: number;
+  matchType: SkuMatchType;
+  productId: string | null;
+  product: ProductDto | null;
+  unitPrice: number | null;
+  costPrice: number | null;
+}
+
+export interface ParsedWaybillDto {
+  filename: string;
+  pageCount: number;
+  orderNo: string | null;
+  duplicateOrderId: string | null;
+  waybillNo: string | null;
+  merchantCode: string | null;
+  storeName: string | null;
+  matchedStoreId: string | null;
+  deliveryCode: string | null;
+  routeCode: string | null;
+  packingColor: string | null;
+  handlingTag: string | null;
+  customerName: string | null;
+  shippingAddress: string | null;
+  deliveryDistrict: string | null;
+  sortingZone: string | null;
+  pickupDate: string | null;
+  pickupBatch: string | null;
+  deliveryDate: string | null;
+  deliveryTimeSlot: string | null;
+  items: ParsedWaybillItemDto[];
+  warnings: string[];
+  rawTextPreview: string;
+  rawExtractedData: Record<string, unknown>;
+}
+
+export interface RematchResultDto {
+  matchedItemsCount: number;
+  updatedOrdersCount: number;
+  remainingUnmatchedItems: number;
+}

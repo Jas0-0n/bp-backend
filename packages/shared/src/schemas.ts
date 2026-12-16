@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+const nullableMoney = (msg: string) =>
+  z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? null : val),
+    z.union([z.null(), z.coerce.number().min(0, msg)]),
+  );
+
 export const createStoreSchema = z.object({
   platform: z.string().trim().min(1).max(32).default('HKTVMALL'),
   merchantCode: z.string().trim().min(1, '商戶編號不能為空').max(64),
@@ -27,7 +33,7 @@ export const createProductSchema = z.object({
   brand: z.string().trim().max(100).nullable().optional(),
   categoryId: z.string().trim().min(1).nullable().optional(),
   defaultPrice: z.coerce.number().min(0, '標準售價不可小於 0'),
-  costPrice: z.union([z.coerce.number().min(0, '成本價不可小於 0'), z.null()]).optional(),
+  costPrice: nullableMoney('成本價不可小於 0').optional(),
   unit: z.string().trim().max(80).nullable().optional(),
   hktvAliases: z.array(z.string().trim().min(1)).default([]),
   notes: z.string().trim().max(500).nullable().optional(),
@@ -42,8 +48,8 @@ export const orderItemInputSchema = z.object({
   productId: z.string().trim().min(1).nullable().optional(),
   rawName: z.string().trim().max(300).nullable().optional(),
   quantity: z.coerce.number().int().min(1, '數量至少為 1'),
-  unitPrice: z.union([z.coerce.number().min(0, '單價不可小於 0'), z.null()]).optional(),
-  costPrice: z.union([z.coerce.number().min(0, '成本價不可小於 0'), z.null()]).optional(),
+  unitPrice: nullableMoney('單價不可小於 0').optional(),
+  costPrice: nullableMoney('成本價不可小於 0').optional(),
 });
 
 export const createOrderSchema = z.object({
@@ -68,9 +74,11 @@ export const createOrderSchema = z.object({
   orderDate: z.string().nullable().optional(),
   shippingFee: z.coerce.number().min(0).default(0),
   discount: z.coerce.number().min(0).default(0),
-  totalAmount: z.union([z.coerce.number().min(0), z.null()]).optional(),
+  totalAmount: nullableMoney('總金額不可小於 0').optional(),
   notes: z.string().trim().max(1000).nullable().optional(),
   priceStatus: z.enum(['UNMATCHED', 'PARTIAL', 'MATCHED', 'CONFIRMED']).optional(),
+  rawExtractedData: z.record(z.unknown()).nullable().optional(),
+  rememberAliases: z.boolean().optional(),
   items: z.array(orderItemInputSchema).min(1, '至少需加入一項商品明細'),
 });
 

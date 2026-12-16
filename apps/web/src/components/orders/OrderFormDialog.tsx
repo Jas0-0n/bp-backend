@@ -1,13 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileText, FileUp, PackagePlus, Plus, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileText,
+  FileUp,
+  Loader2,
+  PackagePlus,
+  Plus,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import type {
   CategoryDto,
   OrderDto,
   OrderStatus,
+  ParsedWaybillDto,
   ProductDto,
+  SkuMatchType,
   StoreDto,
 } from '@hktvmall-oms/shared';
-import { createOrder, deleteOrderPdf, updateOrder, uploadOrderPdf } from '@/lib/api';
+import {
+  createOrder,
+  deleteOrderPdf,
+  parseOrderPdf,
+  updateOrder,
+  uploadOrderPdf,
+} from '@/lib/api';
 import {
   ORDER_STATUS_OPTIONS,
   formatHKD,
@@ -36,6 +54,7 @@ interface DraftOrderItem {
   quantity: string;
   unitPrice: string;
   costPrice: string;
+  matchType?: SkuMatchType;
 }
 
 interface OrderFormDialogProps {
@@ -49,6 +68,16 @@ interface OrderFormDialogProps {
   onProductCreated: () => Promise<void>;
   onSaved: (savedOrder: OrderDto) => Promise<void> | void;
 }
+
+const MATCH_BADGE: Record<
+  SkuMatchType,
+  { label: string; variant: 'success' | 'default' | 'secondary' | 'warning' }
+> = {
+  EXACT_SKU: { label: 'SKU 精準配對', variant: 'success' },
+  ALIAS: { label: '別名自動配對', variant: 'default' },
+  NAME: { label: '品名自動配對', variant: 'secondary' },
+  UNMATCHED: { label: '未建檔 SKU', variant: 'warning' },
+};
 
 const createEmptyItem = (): DraftOrderItem => ({
   key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -99,12 +128,22 @@ export const OrderFormDialog = ({
   const [shippingFee, setShippingFee] = useState('0');
   const [discount, setDiscount] = useState('0');
   const [notes, setNotes] = useState('');
+  const [rememberAliases, setRememberAliases] = useState(true);
   const [items, setItems] = useState<DraftOrderItem[]>([createEmptyItem()]);
 
   const [pendingPdf, setPendingPdf] = useState<File | null>(null);
   const [removeExistingPdf, setRemoveExistingPdf] = useState(false);
 
+  const [parsingPdf, setParsingPdf] = useState(false);
+  const [parsedResult, setParsedResult] = useState<ParsedWaybillDto | null>(null);
+  const [showRawPreview, setShowRawPreview] = useState(false);
+
   const [quickSkuOpen, setQuickSkuOpen] = useState(false);
+  const [quickSkuRowIdx, setQuickSkuRowIdx] = useState<number | null>(null);
+  const [quickSkuInitial, setQuickSkuInitial] = useState<{ skuCode?: string; name?: string } | null>(
+    null,
+  );
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -115,6 +154,9 @@ export const OrderFormDialog = ({
     setError(null);
     setPendingPdf(null);
     setRemoveExistingPdf(false);
+    setParsedResult(null);
+    setShowRawPreview(false);
+    setRememberAliases(true);
 
     if (editingOrder) {
       setOrderNo(editingOrder.orderNo);
@@ -175,6 +217,53 @@ export const OrderFormDialog = ({
     }
   }, [open, editingOrder, stores, focusPdfOnOpen]);
 
+  const applyParsedWaybill = (data: ParsedWaybillDto) => {
+    setParsedResult(data);
+    if (data.orderNo) setOrderNo(data.orderNo);
+    if (data.waybillNo) setWaybillNo(data.waybillNo);
+    if (data.matchedStoreId) setStoreId(data.matchedStoreId);
+    if (data.pickupDate) setPickupDate(data.pickupDate);
+    if (data.pickupBatch) setPickupBatch(data.pickupBatch);
+    if (data.deliveryDate) setDeliveryDate(data.deliveryDate);
+    if (data.deliveryTimeSlot) setDeliveryTimeSlot(data.deliveryTimeSlot);
+    if (data.deliveryCode) setDeliveryCode(data.deliveryCode);
+    if (data.routeCode) setRouteCode(data.routeCode);
+    if (data.packingColor) setPackingColor(data.packingColor);
+    if (data.handlingTag) setHandlingTag(data.handlingTag);
+    if (data.customerName) setCustomerName(data.customerName);
+    if (data.deliveryDistrict) setDeliveryDistrict(data.deliveryDistrict);
+    if (data.sortingZone) setSortingZone(data.sortingZone);
+    if (data.shippingAddress) setShippingAddress(data.shippingAddress);
+
+    if (data.items.length > 0) {
+      setItems(
+        data.items.map((item, idx) => ({
+          key: `parsed-${idx}-${Date.now()}`,
+          productId: item.productId ?? '',
+          extractedSkuCode: item.extractedSkuCode ?? '',
+          rawName: item.rawName,
+          quantity: String(item.quantity),
+          unitPrice: item.unitPrice !== null ? String(item.unitPrice) : '',
+          costPrice: item.costPrice !== null ? String(item.costPrice) : '',
+          matchType: item.matchType,
+        })),
+      );
+    }
+  };
+
+  const runPdfAutoParse = async (file: File) => {
+    setParsingPdf(true);
+    setError(null);
+    try {
+      const parsed = await parseOrderPdf(file);
+      applyParsedWaybill(parsed);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'PDF 自動解析失敗，請改為手動填寫');
+    } finally {
+      setParsingPdf(false);
+    }
+  };
+
   const handleSelectPdfFile = (file: File | undefined) => {
     if (!file) return;
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
@@ -184,6 +273,11 @@ export const OrderFormDialog = ({
     setError(null);
     setPendingPdf(file);
     setRemoveExistingPdf(false);
+
+    // Automatically parse when creating a new order
+    if (!editingOrder) {
+      void runPdfAutoParse(file);
+    }
   };
 
   const updateItemField = (index: number, patch: Partial<DraftOrderItem>) => {
@@ -192,18 +286,23 @@ export const OrderFormDialog = ({
 
   const handleSelectSku = (index: number, nextProductId: string) => {
     if (!nextProductId) {
-      updateItemField(index, { productId: '' });
+      updateItemField(index, { productId: '', matchType: 'UNMATCHED' });
       return;
     }
     const product = productById.get(nextProductId);
     if (!product) return;
 
+    const currentRow = items[index];
     updateItemField(index, {
       productId: product.id,
-      extractedSkuCode: product.skuCode,
-      rawName: product.name,
+      extractedSkuCode: currentRow?.extractedSkuCode || product.skuCode,
+      rawName: currentRow?.rawName || product.name,
       unitPrice: String(product.defaultPrice),
       costPrice: product.costPrice !== null ? String(product.costPrice) : '',
+      matchType:
+        currentRow?.extractedSkuCode?.toLowerCase() === product.skuCode.toLowerCase()
+          ? 'EXACT_SKU'
+          : undefined,
     });
   };
 
@@ -282,6 +381,8 @@ export const OrderFormDialog = ({
         shippingFee: Number(shippingFee) || 0,
         discount: Number(discount) || 0,
         notes: notes.trim() || null,
+        rawExtractedData: parsedResult?.rawExtractedData ?? undefined,
+        rememberAliases,
         items: preparedItems,
       };
 
@@ -304,14 +405,20 @@ export const OrderFormDialog = ({
     }
   };
 
+  const matchedParsedCount = parsedResult
+    ? parsedResult.items.filter((i) => i.productId !== null).length
+    : 0;
+
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-4xl">
           <DialogHeader>
-            <DialogTitle>{editingOrder ? `編輯訂單 ${editingOrder.orderNo}` : '新增 HKTV Mall 訂單'}</DialogTitle>
+            <DialogTitle>
+              {editingOrder ? `編輯訂單 ${editingOrder.orderNo}` : '新增 HKTV Mall 訂單（支援 PDF 自動解析）'}
+            </DialogTitle>
             <DialogDescription>
-              上傳商戶出貨單 PDF、填寫運單物流資料，並選擇產品 SKU 自動帶出售價與成本快照（一份 PDF 對應一張訂單）。
+              拖入 HKTV Mall 出貨運單 PDF 即可自動擷取訂單號、運單、取送貨日期、收件人與括號 SKU 明細，核對後一鍵儲存。
             </DialogDescription>
           </DialogHeader>
 
@@ -322,79 +429,146 @@ export const OrderFormDialog = ({
               </div>
             )}
 
-            {/* PDF Drag & Drop Upload Zone */}
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDraggingPdf(true);
-              }}
-              onDragLeave={() => setDraggingPdf(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDraggingPdf(false);
-                handleSelectPdfFile(e.dataTransfer.files?.[0]);
-              }}
-              className={`flex flex-col items-center justify-between gap-3 rounded-lg border-2 border-dashed p-4 transition-colors sm:flex-row ${
-                draggingPdf ? 'border-emerald-500 bg-emerald-50/50' : 'border-border bg-muted/20'
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-                  {pendingPdf || (editingOrder?.pdfFilename && !removeExistingPdf) ? (
-                    <FileText className="h-5 w-5" />
-                  ) : (
-                    <FileUp className="h-5 w-5" />
-                  )}
+            {/* PDF Drag & Drop Auto-Parse Zone */}
+            <div className="space-y-2.5">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDraggingPdf(true);
+                }}
+                onDragLeave={() => setDraggingPdf(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDraggingPdf(false);
+                  handleSelectPdfFile(e.dataTransfer.files?.[0]);
+                }}
+                className={`flex flex-col items-center justify-between gap-3 rounded-lg border-2 border-dashed p-4 transition-colors sm:flex-row ${
+                  draggingPdf ? 'border-emerald-500 bg-emerald-50/50' : 'border-border bg-muted/20'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                    {parsingPdf ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : pendingPdf || (editingOrder?.pdfFilename && !removeExistingPdf) ? (
+                      <FileText className="h-5 w-5" />
+                    ) : (
+                      <FileUp className="h-5 w-5" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">
+                      {parsingPdf
+                        ? '正在自動解析 HKTV Mall 運單 PDF 與配對 SKU...'
+                        : pendingPdf
+                          ? `已選取：${pendingPdf.name}（${(pendingPdf.size / 1024).toFixed(0)} KB）`
+                          : editingOrder?.pdfFilename && !removeExistingPdf
+                            ? `目前附件：${editingOrder.pdfFilename}`
+                            : '拖曳 HKTV Mall 出貨單 PDF 到此處，自動解析並預填整張表單'}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      自動識別雙欄運單資訊與括號前綴 SKU（如 1145_275mLx6）· 支援上限 15MB
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">
-                    {pendingPdf
-                      ? `待上傳：${pendingPdf.name}（${(pendingPdf.size / 1024).toFixed(0)} KB）`
-                      : editingOrder?.pdfFilename && !removeExistingPdf
-                        ? `目前附件：${editingOrder.pdfFilename}`
-                        : '拖曳 HKTV Mall 出貨單 PDF 到此處，或點擊選擇檔案'}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    僅支援 PDF（上限 15MB）· 儲存後可於右側詳情抽屜直接內嵌預覽
-                  </p>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <input
+                    ref={pdfInputRef}
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    className="hidden"
+                    onChange={(e) => handleSelectPdfFile(e.target.files?.[0])}
+                  />
+                  {pendingPdf && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={parsingPdf}
+                      onClick={() => void runPdfAutoParse(pendingPdf)}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" /> 重新解析
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={parsingPdf}
+                    onClick={() => pdfInputRef.current?.click()}
+                  >
+                    <FileUp className="h-3.5 w-3.5" />
+                    {pendingPdf || (editingOrder?.pdfFilename && !removeExistingPdf)
+                      ? '更換 PDF'
+                      : '選擇 PDF'}
+                  </Button>
+                  {(pendingPdf || (editingOrder?.pdfFilename && !removeExistingPdf)) && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => {
+                        setPendingPdf(null);
+                        setParsedResult(null);
+                        setRemoveExistingPdf(true);
+                        if (pdfInputRef.current) pdfInputRef.current.value = '';
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> 移除
+                    </Button>
+                  )}
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <input
-                  ref={pdfInputRef}
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  className="hidden"
-                  onChange={(e) => handleSelectPdfFile(e.target.files?.[0])}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => pdfInputRef.current?.click()}
+              {/* Parsed result feedback banner */}
+              {parsedResult && (
+                <div
+                  className={`rounded-lg border px-3.5 py-2.5 text-xs space-y-1.5 ${
+                    parsedResult.duplicateOrderId || parsedResult.warnings.length > 0
+                      ? 'border-amber-200 bg-amber-50/70 text-amber-900'
+                      : 'border-emerald-200 bg-emerald-50/70 text-emerald-900'
+                  }`}
                 >
-                  <FileUp className="h-3.5 w-3.5" />
-                  {pendingPdf || (editingOrder?.pdfFilename && !removeExistingPdf)
-                    ? '更換 PDF'
-                    : '選擇 PDF'}
-                </Button>
-                {(pendingPdf || (editingOrder?.pdfFilename && !removeExistingPdf)) && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-destructive hover:text-destructive"
-                    onClick={() => {
-                      setPendingPdf(null);
-                      setRemoveExistingPdf(true);
-                      if (pdfInputRef.current) pdfInputRef.current.value = '';
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" /> 移除
-                  </Button>
-                )}
-              </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-medium">
+                      {parsedResult.duplicateOrderId || parsedResult.warnings.length > 0 ? (
+                        <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                      )}
+                      <span>
+                        自動解析完成（共 {parsedResult.pageCount} 頁）：
+                        {parsedResult.orderNo ? ` 訂單 ${parsedResult.orderNo}` : ' 未識別訂單號'}
+                        {' · '}
+                        擷取 {parsedResult.items.length} 項商品，成功配對 {matchedParsedCount} 項 SKU
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="underline opacity-80 hover:opacity-100 cursor-pointer"
+                      onClick={() => setShowRawPreview((v) => !v)}
+                    >
+                      {showRawPreview ? '隱藏原始文字' : '檢視擷取原始文字'}
+                    </button>
+                  </div>
+
+                  {parsedResult.warnings.length > 0 && (
+                    <ul className="list-disc pl-5 space-y-0.5 text-amber-800">
+                      {parsedResult.warnings.map((w, i) => (
+                        <li key={i}>{w}</li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {showRawPreview && (
+                    <pre className="mt-2 max-h-40 overflow-auto rounded border bg-background/80 p-2 font-mono text-[11px] text-foreground whitespace-pre-wrap">
+                      {parsedResult.rawTextPreview || '（無文字層內容）'}
+                    </pre>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Section 1: Core Order & Store */}
@@ -576,9 +750,9 @@ export const OrderFormDialog = ({
             <div className="rounded-lg border p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-semibold">貨品明細（關聯產品 SKU）*</p>
+                  <p className="text-sm font-semibold">貨品明細（自動 SKU 配對）*</p>
                   <p className="text-xs text-muted-foreground">
-                    選取 SKU 後自動帶出產品資訊、標準售價與成本價快照；亦可先填編碼／品名待日後補配對。
+                    系統會自動依括號 SKU 編碼與別名配對產品庫；未建檔商品可直接按「快速建檔此 SKU」一鍵補齊。
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -586,7 +760,11 @@ export const OrderFormDialog = ({
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => setQuickSkuOpen(true)}
+                    onClick={() => {
+                      setQuickSkuRowIdx(null);
+                      setQuickSkuInitial(null);
+                      setQuickSkuOpen(true);
+                    }}
                   >
                     <PackagePlus className="h-3.5 w-3.5" /> + 快速新增 SKU
                   </Button>
@@ -609,29 +787,50 @@ export const OrderFormDialog = ({
                     row.unitPrice.trim() !== '' && !Number.isNaN(Number(row.unitPrice))
                       ? Number(row.unitPrice) * qty
                       : null;
+                  const matchBadge = row.matchType ? MATCH_BADGE[row.matchType] : null;
 
                   return (
-                    <div
-                      key={row.key}
-                      className="rounded-lg border bg-muted/15 p-3 space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
+                    <div key={row.key} className="rounded-lg border bg-muted/15 p-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
                           <Badge variant="outline" className="text-[11px]">
                             #{idx + 1}
                           </Badge>
+                          {matchBadge && (
+                            <Badge variant={matchBadge.variant} className="text-[10px]">
+                              {matchBadge.label}
+                            </Badge>
+                          )}
+                          {!matchBadge && !row.productId && (row.extractedSkuCode || row.rawName) && (
+                            <Badge variant="warning" className="text-[10px]">
+                              未配對 SKU
+                            </Badge>
+                          )}
                           {matched?.categoryBreadcrumb && (
                             <span className="truncate text-xs text-muted-foreground">
                               {matched.categoryBreadcrumb}
                             </span>
                           )}
-                          {!row.productId && (row.extractedSkuCode || row.rawName) && (
-                            <Badge variant="warning" className="text-[10px]">
-                              未配對 SKU
-                            </Badge>
-                          )}
                         </div>
                         <div className="flex items-center gap-2">
+                          {!row.productId && (row.extractedSkuCode || row.rawName) && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2 text-[11px]"
+                              onClick={() => {
+                                setQuickSkuRowIdx(idx);
+                                setQuickSkuInitial({
+                                  skuCode: row.extractedSkuCode || undefined,
+                                  name: row.rawName || undefined,
+                                });
+                                setQuickSkuOpen(true);
+                              }}
+                            >
+                              <PackagePlus className="h-3 w-3" /> 快速建檔此 SKU
+                            </Button>
+                          )}
                           <span className="text-xs font-medium tabular-nums">
                             小計：{formatHKD(rowSubtotal)}
                           </span>
@@ -661,7 +860,7 @@ export const OrderFormDialog = ({
                             value={row.productId}
                             onChange={(e) => handleSelectSku(idx, e.target.value)}
                           >
-                            <option value="">（尚未配對 SKU — 手動輸入）</option>
+                            <option value="">（尚未配對 SKU — 可先存單日後補配對）</option>
                             {products.map((p) => (
                               <option key={p.id} value={p.id}>
                                 [{p.skuCode}] {p.name} ({formatHKD(p.defaultPrice)})
@@ -708,11 +907,11 @@ export const OrderFormDialog = ({
                           />
                         </div>
 
-                        {!row.productId && (
+                        {(!row.productId || row.rawName) && (
                           <>
                             <div className="sm:col-span-4 space-y-1">
                               <Label className="text-[11px] text-muted-foreground">
-                                單據 SKU 編碼（選填）
+                                單據抽取 SKU 編碼
                               </Label>
                               <Input
                                 placeholder="例如：1145_275mLx6"
@@ -724,7 +923,7 @@ export const OrderFormDialog = ({
                             </div>
                             <div className="sm:col-span-8 space-y-1">
                               <Label className="text-[11px] text-muted-foreground">
-                                原始貨品名稱（選填）
+                                單據原始貨品名稱
                               </Label>
                               <Input
                                 placeholder="例如：BAR PACIFIC - 荔枝味手工精釀啤酒..."
@@ -739,6 +938,18 @@ export const OrderFormDialog = ({
                   );
                 })}
               </div>
+
+              <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={rememberAliases}
+                  onChange={(e) => setRememberAliases(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-input accent-primary"
+                />
+                <span>
+                  儲存時自動將手動配對的原始品名記進該 SKU 的 `hktvAliases` 別名庫（下次出現同款商品自動配對）
+                </span>
+              </label>
 
               {/* Financial summary strip */}
               <div className="grid grid-cols-1 gap-3 border-t pt-3 sm:grid-cols-4">
@@ -802,7 +1013,7 @@ export const OrderFormDialog = ({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 取消
               </Button>
-              <Button type="submit" disabled={submitting}>
+              <Button type="submit" disabled={submitting || parsingPdf}>
                 {submitting ? '儲存中...' : editingOrder ? '儲存變更' : '建立訂單'}
               </Button>
             </DialogFooter>
@@ -810,13 +1021,25 @@ export const OrderFormDialog = ({
         </DialogContent>
       </Dialog>
 
-      {/* Inline Quick Create SKU Dialog */}
+      {/* Inline Quick Create SKU Dialog (pre-filled from unmatched PDF line!) */}
       <ProductFormDialog
         open={quickSkuOpen}
         onOpenChange={setQuickSkuOpen}
         categories={categories}
         editingProduct={null}
-        onSaved={onProductCreated}
+        initialValues={quickSkuInitial}
+        onSaved={async (createdSku) => {
+          await onProductCreated();
+          if (quickSkuRowIdx !== null) {
+            updateItemField(quickSkuRowIdx, {
+              productId: createdSku.id,
+              extractedSkuCode: createdSku.skuCode,
+              unitPrice: String(createdSku.defaultPrice),
+              costPrice: createdSku.costPrice !== null ? String(createdSku.costPrice) : '',
+              matchType: 'EXACT_SKU',
+            });
+          }
+        }}
       />
     </>
   );

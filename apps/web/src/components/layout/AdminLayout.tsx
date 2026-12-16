@@ -177,7 +177,7 @@ export const AdminLayout = () => {
 
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="hidden sm:inline-flex">
-              Stage 3 · 訂單與毛利 MVP
+              Stage 4 · PDF 自動解析與配對
             </Badge>
           </div>
         </header>

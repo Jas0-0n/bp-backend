@@ -128,5 +128,5 @@ GOOGLE_APPLICATION_CREDENTIALS=./secrets/gcp-key.json
 - [x] **Stage 1**：Monorepo 環境建置、Neon PostgreSQL 串接、5 表商戶 Schema（含三級分類樹與成本價）及 shadcn/ui 後台外殼
 - [x] **Stage 2**：`StorageService` 抽象層、三級分類樹 CRUD、產品 SKU 管理（含售價／成本／毛利率）與產品圖片上傳
 - [x] **Stage 3**：HKTV Mall 商戶歷史訂單管理、Upload PDF 與內嵌預覽、營收毛利儀表板
-- [ ] **Stage 4**：出貨運單 PDF 自動解析（括號前綴 SKU 精準配對與歷史回溯配對）
+- [x] **Stage 4**：出貨運單 PDF 自動解析（括號前綴 SKU 精準配對與歷史回溯配對）
 - [ ] **Stage 5**：後台登入保護（PDPO 私隱防護）、GCP Cloud Storage 切換與雲端正式部署（Vercel + Cloud Run）

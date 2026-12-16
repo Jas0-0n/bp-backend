@@ -9,12 +9,19 @@ import {
   MapPin,
   Package,
   Pencil,
+  Sparkles,
   Tag,
   Trash2,
   User,
 } from 'lucide-react';
 import type { OrderDto, OrderStatus } from '@hktvmall-oms/shared';
-import { deleteOrderPdf, updateOrderStatus, uploadOrderPdf } from '@/lib/api';
+import {
+  deleteOrderPdf,
+  fetchOrder,
+  rematchSingleOrder,
+  updateOrderStatus,
+  uploadOrderPdf,
+} from '@/lib/api';
 import {
   ORDER_STATUS_OPTIONS,
   PRICE_STATUS_META,
@@ -52,6 +59,8 @@ export const OrderDetailDrawer = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [busyPdf, setBusyPdf] = useState(false);
   const [busyStatus, setBusyStatus] = useState(false);
+  const [busyRematch, setBusyRematch] = useState(false);
+  const [rematchNotice, setRematchNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!order) return null;
@@ -93,6 +102,26 @@ export const OrderDetailDrawer = ({
     } finally {
       setBusyPdf(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRematch = async () => {
+    setBusyRematch(true);
+    setError(null);
+    setRematchNotice(null);
+    try {
+      const res = await rematchSingleOrder(order.id);
+      const refreshed = await fetchOrder(order.id);
+      await onUpdated(refreshed);
+      setRematchNotice(
+        res.matchedItemsCount > 0
+          ? `已成功配對 ${res.matchedItemsCount} 項商品並重算金額與毛利！`
+          : '目前產品庫尚無可配對的 SKU，請先至產品庫建檔後再重試。',
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '重新配對失敗');
+    } finally {
+      setBusyRematch(false);
     }
   };
 
@@ -172,6 +201,11 @@ export const OrderDetailDrawer = ({
               {error}
             </div>
           )}
+          {rematchNotice && (
+            <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-800">
+              {rematchNotice}
+            </div>
+          )}
         </SheetHeader>
 
         {/* Split body: Left = Details & Items, Right = Embedded PDF Viewer */}
@@ -234,6 +268,18 @@ export const OrderDetailDrawer = ({
                   <Package className="h-4 w-4 text-muted-foreground" />
                   貨品明細（{items.length} 項 · 共 {order.totalQuantity ?? 0} 件）
                 </h4>
+                {(order.unmatchedItemCount ?? 0) > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    disabled={busyRematch}
+                    onClick={() => void handleRematch()}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {busyRematch ? '配對中...' : '重新配對 SKU'}
+                  </Button>
+                )}
               </div>
 
               <div className="divide-y rounded-lg border">

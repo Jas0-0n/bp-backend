@@ -9,8 +9,10 @@ import type {
   OrderStatus,
   PaginatedOrdersResponse,
   PaginatedProductsResponse,
+  ParsedWaybillDto,
   PriceStatus,
   ProductDto,
+  RematchResultDto,
   StoreDto,
   UpdateCategoryInput,
   UpdateOrderInput,
@@ -189,4 +191,23 @@ export const uploadOrderPdf = (id: string, file: File): Promise<OrderDto> => {
 export const deleteOrderPdf = (id: string): Promise<OrderDto> =>
   request<OrderDto>(`/orders/${id}/pdf`, {
     method: 'DELETE',
+  });
+
+export const parseOrderPdf = (file: File): Promise<ParsedWaybillDto> => {
+  const form = new FormData();
+  form.append('file', file);
+  return request<ParsedWaybillDto>('/orders/parse-pdf', {
+    method: 'POST',
+    body: form,
+  });
+};
+
+export const rematchUnmatchedOrders = (): Promise<RematchResultDto> =>
+  request<RematchResultDto>('/orders/rematch-unmatched', {
+    method: 'POST',
+  });
+
+export const rematchSingleOrder = (id: string): Promise<RematchResultDto> =>
+  request<RematchResultDto>(`/orders/${id}/rematch`, {
+    method: 'POST',
   });

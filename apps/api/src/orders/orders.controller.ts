@@ -28,6 +28,22 @@ import { OrdersService } from './orders.service';
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
+  @Post('parse-pdf')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 15 * 1024 * 1024 },
+    }),
+  )
+  parsePdf(@UploadedFile() file: Express.Multer.File) {
+    return this.ordersService.parsePdf(file);
+  }
+
+  @Post('rematch-unmatched')
+  rematchAllUnmatched() {
+    return this.ordersService.rematchUnmatched();
+  }
+
   @Get()
   findAll(
     @Query('search') search?: string,
@@ -79,6 +95,11 @@ export class OrdersController {
     @Body(new ZodValidationPipe(updateOrderStatusSchema)) body: UpdateOrderStatusInput,
   ) {
     return this.ordersService.updateStatus(id, body.status);
+  }
+
+  @Post(':id/rematch')
+  rematchSingleOrder(@Param('id') id: string) {
+    return this.ordersService.rematchUnmatched(id);
   }
 
   @Post(':id/pdf')

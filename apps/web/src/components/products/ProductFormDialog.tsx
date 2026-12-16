@@ -27,7 +27,11 @@ interface ProductFormDialogProps {
   onOpenChange: (open: boolean) => void;
   categories: CategoryDto[];
   editingProduct: ProductDto | null;
-  onSaved: () => Promise<void> | void;
+  initialValues?: {
+    skuCode?: string;
+    name?: string;
+  } | null;
+  onSaved: (savedProduct: ProductDto) => Promise<void> | void;
 }
 
 export const ProductFormDialog = ({
@@ -35,6 +39,7 @@ export const ProductFormDialog = ({
   onOpenChange,
   categories,
   editingProduct,
+  initialValues = null,
   onSaved,
 }: ProductFormDialogProps) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -78,8 +83,8 @@ export const ProductFormDialog = ({
       setAliases(editingProduct.hktvAliases ?? []);
       setPreviewUrl(editingProduct.imageUrl);
     } else {
-      setSkuCode('');
-      setName('');
+      setSkuCode(initialValues?.skuCode ?? '');
+      setName(initialValues?.name ?? '');
       setBrand('');
       setCategoryId(null);
       setDefaultPrice('');
@@ -90,7 +95,7 @@ export const ProductFormDialog = ({
       setAliases([]);
       setPreviewUrl(null);
     }
-  }, [open, editingProduct]);
+  }, [open, editingProduct, initialValues]);
 
   useEffect(() => {
     if (!pendingFile) return;
@@ -157,17 +162,17 @@ export const ProductFormDialog = ({
         isActive,
       };
 
-      const saved = editingProduct
+      let finalProduct = editingProduct
         ? await updateProduct(editingProduct.id, payload)
         : await createProduct(payload);
 
       if (pendingFile) {
-        await uploadProductImage(saved.id, pendingFile);
+        finalProduct = await uploadProductImage(finalProduct.id, pendingFile);
       } else if (removeExistingImage && editingProduct?.imageKey) {
-        await deleteProductImage(saved.id);
+        finalProduct = await deleteProductImage(finalProduct.id);
       }
 
-      await onSaved();
+      await onSaved(finalProduct);
       onOpenChange(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : '儲存產品失敗');
