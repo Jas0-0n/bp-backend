@@ -7,6 +7,7 @@ import type {
   CreateCategoryInput,
   CreateOrderInput,
   CreateProductInput,
+  DashboardPeriod,
   DashboardSummaryDto,
   HealthResponse,
   LoginInput,
@@ -105,8 +106,10 @@ export const changePassword = (input: ChangePasswordInput): Promise<{ updated: t
 export const fetchHealth = (): Promise<HealthResponse> =>
   request<HealthResponse>('/health', undefined, { skipAuthEvent: true });
 
-export const fetchDashboardSummary = (): Promise<DashboardSummaryDto> =>
-  request<DashboardSummaryDto>('/dashboard/summary');
+export const fetchDashboardSummary = (
+  period: DashboardPeriod = 'all',
+): Promise<DashboardSummaryDto> =>
+  request<DashboardSummaryDto>(`/dashboard/summary?period=${encodeURIComponent(period)}`);
 
 export const fetchStores = (): Promise<StoreDto[]> => request<StoreDto[]>('/stores');
 
@@ -193,7 +196,7 @@ export const fetchOrders = (params: {
   priceStatus?: PriceStatus | '';
   storeId?: string;
   hasPdf?: 'true' | 'false' | '';
-  dateField?: 'deliveryDate' | 'pickupDate' | 'createdAt';
+  dateField?: 'orderDate' | 'pickupDate' | 'deliveryDate' | 'createdAt';
   dateFrom?: string;
   dateTo?: string;
   page?: number;
@@ -272,5 +275,10 @@ export const rematchUnmatchedOrders = (): Promise<RematchResultDto> =>
 
 export const rematchSingleOrder = (id: string): Promise<RematchResultDto> =>
   request<RematchResultDto>(`/orders/${id}/rematch`, {
+    method: 'POST',
+  });
+
+export const reparseOrderPdf = (id: string): Promise<OrderDto> =>
+  request<OrderDto>(`/orders/${id}/reparse-pdf`, {
     method: 'POST',
   });

@@ -9,16 +9,22 @@ import {
   MapPin,
   Package,
   Pencil,
+  RefreshCw,
   Sparkles,
   Tag,
   Trash2,
   User,
 } from 'lucide-react';
-import type { OrderDto, OrderStatus } from '@hktvmall-oms/shared';
+import {
+  deriveOrderDateFromOrderNo,
+  type OrderDto,
+  type OrderStatus,
+} from '@hktvmall-oms/shared';
 import {
   deleteOrderPdf,
   fetchOrder,
   rematchSingleOrder,
+  reparseOrderPdf,
   updateOrderStatus,
   uploadOrderPdf,
 } from '@/lib/api';
@@ -49,6 +55,9 @@ interface OrderDetailDrawerProps {
   onUpdated: (order: OrderDto) => Promise<void> | void;
 }
 
+const isImageAttachment = (keyOrName: string | null | undefined): boolean =>
+  Boolean(keyOrName && /\.(jpe?g|png|webp|gif)$/i.test(keyOrName));
+
 export const OrderDetailDrawer = ({
   order,
   open,
@@ -61,10 +70,13 @@ export const OrderDetailDrawer = ({
   const [busyPdf, setBusyPdf] = useState(false);
   const [busyStatus, setBusyStatus] = useState(false);
   const [busyRematch, setBusyRematch] = useState(false);
+  const [zoomedImage, setZoomedImage] = useState(false);
   const [rematchNotice, setRematchNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!order) return null;
+
+  const attachmentIsImage = isImageAttachment(order.pdfKey ?? order.pdfFilename);
 
   const priceMeta = PRICE_STATUS_META[order.priceStatus];
   const items = order.items ?? [];
@@ -75,6 +87,9 @@ export const OrderDetailDrawer = ({
       : null;
 
   const resolvedPdfUrl = resolveFileUrl(order.pdfUrl);
+  const previewPdfUrl = resolvedPdfUrl
+    ? `${resolvedPdfUrl.split('#')[0]}#navpanes=0&view=FitH`
+    : null;
   const downloadUrl = resolvedPdfUrl
     ? appendQueryParams(resolvedPdfUrl, {
         download: '1',
@@ -130,6 +145,28 @@ export const OrderDetailDrawer = ({
     }
   };
 
+  const handleReparsePdf = async () => {
+    if (
+      !window.confirm(
+        '確定要以新版解析器重新解析此運單 PDF 嗎？這會更新本單的 HKTV Mall SKU ID、貨品明細與物流欄位並自動重新配對產品庫。',
+      )
+    ) {
+      return;
+    }
+    setBusyPdf(true);
+    setError(null);
+    setRematchNotice(null);
+    try {
+      const updated = await reparseOrderPdf(order.id);
+      await onUpdated(updated);
+      setRematchNotice('已重新解析運單 PDF，並更新 HKTV Mall SKU ID 與物流資訊！');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '重新解析 PDF 失敗');
+    } finally {
+      setBusyPdf(false);
+    }
+  };
+
   const handleRemovePdf = async () => {
     if (!window.confirm('確定要移除此訂單的 PDF 附件嗎？')) return;
     setBusyPdf(true);
@@ -146,7 +183,7 @@ export const OrderDetailDrawer = ({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="max-w-6xl p-0">
+      <SheetContent className="w-full max-w-none p-0 sm:w-[90vw] lg:w-[70vw]">
         {/* Top bar */}
         <SheetHeader className="bg-muted/20">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -216,27 +253,31 @@ export const OrderDetailDrawer = ({
         {/* Split body: Left = Details & Items, Right = Embedded PDF Viewer */}
         <div className="grid flex-1 min-h-0 grid-cols-1 lg:grid-cols-12">
           {/* Left Pane */}
-          <div className="overflow-y-auto border-b p-5 space-y-5 lg:col-span-6 lg:border-b-0 lg:border-r">
+          <div className="overflow-y-auto border-b p-5 space-y-5 lg:col-span-5 lg:border-b-0 lg:border-r">
             {/* Logistics & Recipient Grid */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="rounded-lg border p-3 space-y-1.5 text-xs">
                 <p className="flex items-center gap-1.5 font-semibold text-muted-foreground">
-                  <Calendar className="h-3.5 w-3.5" /> 取貨與送貨排程
+                  <Calendar className="h-3.5 w-3.5" /> 下單與取貨排程
                 </p>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">取貨日期</span>
-                  <span className="font-medium">
-                    {formatShortDate(order.pickupDate)}
-                    {order.pickupBatch ? ` (${order.pickupBatch})` : ''}
+                  <span className="font-medium text-foreground">客人下單日期</span>
+                  <span className="font-semibold text-foreground tabular-nums">
+                    {formatShortDate(order.orderDate ?? deriveOrderDateFromOrderNo(order.orderNo))}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">送貨日期</span>
-                  <span className="font-medium">{formatShortDate(order.deliveryDate)}</span>
+                  <span className="font-medium text-foreground">取貨日期</span>
+                  <span className="font-semibold text-foreground tabular-nums">
+                    {formatShortDate(order.pickupDate)}
+                  </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">送貨時段</span>
-                  <span className="font-medium">{order.deliveryTimeSlot ?? '—'}</span>
+                  <span className="text-muted-foreground">送貨日期 / 時段</span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {formatShortDate(order.deliveryDate)}
+                    {order.deliveryTimeSlot ? ` · ${order.deliveryTimeSlot}` : ''}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">派送代號 / 包裝色</span>
@@ -388,20 +429,24 @@ export const OrderDetailDrawer = ({
             )}
           </div>
 
-          {/* Right Pane: Embedded PDF Viewer */}
-          <div className="flex flex-col bg-muted/25 lg:col-span-6 min-h-[420px]">
+          {/* Right Pane: Embedded PDF / Image Viewer */}
+          <div className="flex flex-col bg-muted/25 lg:col-span-7 min-h-[420px]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-card px-4 py-2.5">
               <div className="flex items-center gap-2 min-w-0">
-                <FileText className="h-4 w-4 shrink-0 text-emerald-600" />
+                {attachmentIsImage ? (
+                  <ImageIcon className="h-4 w-4 shrink-0 text-indigo-600" />
+                ) : (
+                  <FileText className="h-4 w-4 shrink-0 text-emerald-600" />
+                )}
                 <span className="truncate text-xs font-medium">
-                  {order.pdfFilename ?? '尚未上傳出貨單 PDF'}
+                  {order.pdfFilename ?? '尚未上傳運單 PDF / 圖片'}
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="application/pdf,.pdf"
+                  accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                   className="hidden"
                   onChange={(e) => void handleUploadPdf(e.target.files?.[0])}
                 />
@@ -413,10 +458,21 @@ export const OrderDetailDrawer = ({
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <FileUp className="h-3.5 w-3.5" />
-                  {order.pdfUrl ? '替換 PDF' : '上傳 PDF'}
+                  {order.pdfUrl ? '替換檔案' : '上傳 PDF / 圖片'}
                 </Button>
                 {resolvedPdfUrl && (
                   <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      disabled={busyPdf}
+                      onClick={() => void handleReparsePdf()}
+                      title="以最新解析器重新擷取 SKU ID、品項與物流欄位"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${busyPdf ? 'animate-spin' : ''}`} />
+                      重新解析
+                    </Button>
                     <Button variant="outline" size="sm" className="h-7 px-2 text-xs" asChild>
                       <a href={resolvedPdfUrl} target="_blank" rel="noreferrer">
                         <ExternalLink className="h-3.5 w-3.5" /> 新分頁
@@ -444,19 +500,40 @@ export const OrderDetailDrawer = ({
               </div>
             </div>
 
-            {resolvedPdfUrl ? (
+            {resolvedPdfUrl && attachmentIsImage ? (
+              <div className="flex-1 overflow-auto bg-neutral-100 p-4">
+                <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground">
+                  <span>點擊圖片可切換原始比例放大檢視</span>
+                  <button
+                    type="button"
+                    className="underline hover:text-foreground cursor-pointer"
+                    onClick={() => setZoomedImage((z) => !z)}
+                  >
+                    {zoomedImage ? '適應視窗寬度' : '放大檢視 (160%)'}
+                  </button>
+                </div>
+                <img
+                  src={resolvedPdfUrl}
+                  alt={`訂單附件圖片 - ${order.orderNo}`}
+                  onClick={() => setZoomedImage((z) => !z)}
+                  className={`mx-auto rounded-md border bg-white shadow-xs transition-all cursor-zoom-in ${
+                    zoomedImage ? 'w-[160%] max-w-none cursor-zoom-out' : 'w-full max-w-full'
+                  }`}
+                />
+              </div>
+            ) : previewPdfUrl ? (
               <iframe
-                key={resolvedPdfUrl}
-                src={resolvedPdfUrl}
+                key={previewPdfUrl}
+                src={previewPdfUrl}
                 title={`訂單 PDF - ${order.orderNo}`}
                 className="h-full w-full flex-1 border-0 bg-white"
               />
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
                 <FileText className="mb-3 h-12 w-12 text-muted-foreground/40" />
-                <p className="text-sm font-medium">此訂單尚未附加出貨單 PDF</p>
+                <p className="text-sm font-medium">此訂單尚未附加運單 PDF 或圖片</p>
                 <p className="mt-1 max-w-xs text-xs text-muted-foreground">
-                  上傳 HKTV Mall 出貨單 PDF 後即可直接於此內嵌預覽與隨時下載原檔。
+                  上傳 HKTV Mall 運單 PDF 或圖片（JPG / PNG / WebP）後即可直接於此內嵌預覽與隨時下載原檔。
                 </p>
                 <Button
                   variant="outline"
@@ -465,7 +542,7 @@ export const OrderDetailDrawer = ({
                   disabled={busyPdf}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  <FileUp className="h-4 w-4" /> 立即上傳 PDF
+                  <FileUp className="h-4 w-4" /> 立即上傳 PDF / 圖片
                 </Button>
               </div>
             )}

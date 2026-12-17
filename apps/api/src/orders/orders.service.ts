@@ -4,25 +4,52 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { OrderStatus, PriceStatus, Prisma } from '@prisma/client';
-import type {
-  CreateOrderInput,
-  OrderDto,
-  OrderItemDto,
-  OrderItemInput,
-  PaginatedOrdersResponse,
-  ParsedWaybillDto,
-  ParsedWaybillItemDto,
-  ProductDto,
-  RematchResultDto,
-  SkuMatchType,
-  UpdateOrderInput,
+import {
+  deriveOrderDateFromOrderNo,
+  type CreateOrderInput,
+  type OrderDto,
+  type OrderItemDto,
+  type OrderItemInput,
+  type PaginatedOrdersResponse,
+  type ParsedWaybillDto,
+  type ParsedWaybillItemDto,
+  type ProductDto,
+  type RematchResultDto,
+  type SkuMatchType,
+  type UpdateOrderInput,
 } from '@hktvmall-oms/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { parseHktvWaybillPdf } from './waybill-pdf.parser';
+import { parseHktvWaybillImage, type VisionApiConfig } from './waybill-image.parser';
 
 const MAX_PDF_BYTES = 15 * 1024 * 1024; // 15 MB
+
+const IMAGE_EXT_MIME: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+};
+
+const detectWaybillFile = (
+  filename: string,
+  mimetype?: string,
+): { kind: 'pdf' | 'image'; ext: string; contentType: string } | null => {
+  const lower = filename.toLowerCase();
+  const mime = (mimetype ?? '').toLowerCase();
+  if (mime === 'application/pdf' || lower.endsWith('.pdf')) {
+    return { kind: 'pdf', ext: '.pdf', contentType: 'application/pdf' };
+  }
+  for (const [ext, expectedMime] of Object.entries(IMAGE_EXT_MIME)) {
+    if (lower.endsWith(ext) || mime === expectedMime) {
+      return { kind: 'image', ext: ext === '.jpeg' ? '.jpg' : ext, contentType: expectedMime };
+    }
+  }
+  return null;
+};
 
 const ORDER_INCLUDE = {
   store: true,
@@ -60,7 +87,16 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly config: ConfigService,
   ) {}
+
+  private getVisionConfig(): VisionApiConfig {
+    return {
+      baseUrl: this.config.get<string>('VISION_API_BASE_URL'),
+      apiKey: this.config.get<string>('VISION_API_KEY'),
+      model: this.config.get<string>('VISION_MODEL'),
+    };
+  }
 
   private async buildCategoryBreadcrumbMap(): Promise<Map<string, string>> {
     const categories = await this.prisma.category.findMany({
@@ -243,19 +279,21 @@ export class OrdersService {
 
   async parsePdf(file: Express.Multer.File): Promise<ParsedWaybillDto> {
     if (!file) {
-      throw new BadRequestException('請選擇要解析的 PDF 檔案');
+      throw new BadRequestException('請選擇要解析的運單 PDF 或圖片檔案');
     }
-    const isPdf =
-      file.mimetype === 'application/pdf' || file.originalname.toLowerCase().endsWith('.pdf');
-    if (!isPdf) {
-      throw new BadRequestException('僅支援解析 PDF 格式檔案');
+    const detected = detectWaybillFile(file.originalname, file.mimetype);
+    if (!detected) {
+      throw new BadRequestException('僅支援解析 PDF 或圖片（JPG / PNG / WebP）格式檔案');
     }
     if (file.size > MAX_PDF_BYTES) {
-      throw new BadRequestException('PDF 檔案大小不可超過 15MB');
+      throw new BadRequestException('檔案大小不可超過 15MB');
     }
 
     const originalName = Buffer.from(file.originalname, 'latin1').toString('utf8');
-    const raw = await parseHktvWaybillPdf(file.buffer);
+    const raw =
+      detected.kind === 'image'
+        ? await parseHktvWaybillImage(file.buffer, detected.contentType, this.getVisionConfig())
+        : await parseHktvWaybillPdf(file.buffer);
 
     const [stores, products, breadcrumbs, existingOrder] = await Promise.all([
       this.prisma.store.findMany({ where: { isActive: true } }),
@@ -306,7 +344,8 @@ export class OrdersService {
     });
 
     const rawExtractedData: Record<string, unknown> = {
-      parserVersion: 'hktvmall-waybill-v1',
+      parserVersion:
+        detected.kind === 'image' ? 'hktvmall-waybill-vision-v1' : 'hktvmall-waybill-v2',
       parsedAt: new Date().toISOString(),
       filename: originalName,
       pageCount: raw.pageCount,
@@ -326,6 +365,7 @@ export class OrdersService {
       pickupBatch: raw.pickupBatch,
       deliveryDate: raw.deliveryDate,
       deliveryTimeSlot: raw.deliveryTimeSlot,
+      orderDate: raw.orderDate,
       items: raw.items,
     };
 
@@ -350,6 +390,7 @@ export class OrdersService {
       pickupBatch: raw.pickupBatch,
       deliveryDate: raw.deliveryDate,
       deliveryTimeSlot: raw.deliveryTimeSlot,
+      orderDate: raw.orderDate,
       items,
       warnings,
       rawTextPreview: raw.rawTextPreview,
@@ -582,7 +623,7 @@ export class OrdersService {
     priceStatus?: PriceStatus;
     storeId?: string;
     hasPdf?: string;
-    dateField?: 'deliveryDate' | 'pickupDate' | 'createdAt';
+    dateField?: 'orderDate' | 'pickupDate' | 'deliveryDate' | 'createdAt';
     dateFrom?: string;
     dateTo?: string;
     page?: number;
@@ -614,8 +655,10 @@ export class OrdersService {
         range.lte = endOfDay;
       }
 
-      const field = params.dateField ?? 'deliveryDate';
-      if (field === 'pickupDate') {
+      const field = params.dateField ?? 'orderDate';
+      if (field === 'orderDate') {
+        where.orderDate = range;
+      } else if (field === 'pickupDate') {
         where.pickupDate = range;
       } else if (field === 'createdAt') {
         where.createdAt = {
@@ -655,7 +698,7 @@ export class OrdersService {
       this.prisma.order.findMany({
         where,
         include: ORDER_INCLUDE,
-        orderBy: [{ deliveryDate: 'desc' }, { createdAt: 'desc' }],
+        orderBy: [{ orderDate: 'desc' }, { pickupDate: 'desc' }, { createdAt: 'desc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
@@ -735,7 +778,9 @@ export class OrdersService {
         pickupBatch: input.pickupBatch || null,
         deliveryDate: parseOptionalDate(input.deliveryDate),
         deliveryTimeSlot: input.deliveryTimeSlot || null,
-        orderDate: parseOptionalDate(input.orderDate),
+        orderDate:
+          parseOptionalDate(input.orderDate) ??
+          parseOptionalDate(deriveOrderDateFromOrderNo(input.orderNo)),
         shippingFee,
         discount,
         totalAmount: computedTotal,
@@ -840,7 +885,12 @@ export class OrdersService {
             input.deliveryDate !== undefined ? parseOptionalDate(input.deliveryDate) : undefined,
           deliveryTimeSlot:
             input.deliveryTimeSlot !== undefined ? input.deliveryTimeSlot || null : undefined,
-          orderDate: input.orderDate !== undefined ? parseOptionalDate(input.orderDate) : undefined,
+          orderDate:
+            input.orderDate !== undefined
+              ? parseOptionalDate(input.orderDate)
+              : input.orderNo && !existing.orderDate
+                ? parseOptionalDate(deriveOrderDateFromOrderNo(input.orderNo))
+                : undefined,
           shippingFee,
           discount,
           totalAmount: nextTotalAmount,
@@ -886,15 +936,14 @@ export class OrdersService {
 
   async uploadPdf(id: string, file: Express.Multer.File): Promise<OrderDto> {
     if (!file) {
-      throw new BadRequestException('請選擇要上傳的 PDF 檔案');
+      throw new BadRequestException('請選擇要上傳的 PDF 或圖片檔案');
     }
-    const isPdf =
-      file.mimetype === 'application/pdf' || file.originalname.toLowerCase().endsWith('.pdf');
-    if (!isPdf) {
-      throw new BadRequestException('僅支援上傳 PDF 格式檔案');
+    const detected = detectWaybillFile(file.originalname, file.mimetype);
+    if (!detected) {
+      throw new BadRequestException('僅支援上傳 PDF 或圖片（JPG / PNG / WebP）格式檔案');
     }
     if (file.size > MAX_PDF_BYTES) {
-      throw new BadRequestException('PDF 檔案大小不可超過 15MB');
+      throw new BadRequestException('檔案大小不可超過 15MB');
     }
 
     const existing = await this.prisma.order.findUnique({ where: { id } });
@@ -903,8 +952,8 @@ export class OrdersService {
     }
 
     const safeOrderToken = existing.orderNo.replace(/[^a-zA-Z0-9_-]/g, '_');
-    const key = `orders/${safeOrderToken}-${Date.now()}.pdf`;
-    await this.storage.upload(key, file.buffer, 'application/pdf');
+    const key = `orders/${safeOrderToken}-${Date.now()}${detected.ext}`;
+    await this.storage.upload(key, file.buffer, detected.contentType);
 
     if (existing.pdfKey) {
       await this.storage.delete(existing.pdfKey);
@@ -938,6 +987,136 @@ export class OrdersService {
       data: { pdfKey: null, pdfFilename: null },
       include: ORDER_INCLUDE,
     });
+    const breadcrumbs = await this.buildCategoryBreadcrumbMap();
+    return this.mapOrder(updated, breadcrumbs);
+  }
+
+  async reparsePdf(id: string): Promise<OrderDto> {
+    const existing = await this.prisma.order.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('找不到指定的訂單');
+    }
+    if (!existing.pdfKey) {
+      throw new BadRequestException('此訂單尚未上傳 PDF 附件，無法重新解析');
+    }
+
+    const { stream, contentType } = await this.storage.getStream(existing.pdfKey);
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+    }
+    const buffer = Buffer.concat(chunks);
+
+    const detected = detectWaybillFile(
+      existing.pdfFilename ?? existing.pdfKey,
+      contentType,
+    );
+    const raw =
+      detected?.kind === 'image'
+        ? await parseHktvWaybillImage(buffer, detected.contentType, this.getVisionConfig())
+        : await parseHktvWaybillPdf(buffer);
+    if (raw.items.length === 0) {
+      throw new BadRequestException('未能從此檔案擷取商品明細，已保留原有訂單資料');
+    }
+
+    let nextStoreId = existing.storeId;
+    if (!nextStoreId && (raw.merchantCode || raw.storeName)) {
+      const stores = await this.prisma.store.findMany({ where: { isActive: true } });
+      const matchedStore =
+        (raw.merchantCode
+          ? stores.find((s) => s.merchantCode.toLowerCase() === raw.merchantCode!.toLowerCase())
+          : undefined) ??
+        (raw.storeName
+          ? stores.find((s) => s.name.toLowerCase().includes(raw.storeName!.toLowerCase()))
+          : undefined);
+      if (matchedStore) nextStoreId = matchedStore.id;
+    }
+
+    let nextWaybillNo = existing.waybillNo;
+    if (raw.waybillNo && raw.waybillNo !== existing.waybillNo) {
+      const dupWaybill = await this.prisma.order.findUnique({
+        where: { waybillNo: raw.waybillNo },
+        select: { id: true },
+      });
+      if (!dupWaybill) nextWaybillNo = raw.waybillNo;
+    }
+
+    const shippingFee = Number(existing.shippingFee);
+    const discount = Number(existing.discount);
+    const { resolvedItems, computedPriceStatus, computedTotal } = await this.prepareResolvedItems(
+      raw.items.map((item) => ({
+        lineIndex: item.lineIndex,
+        extractedSkuCode: item.extractedSkuCode,
+        rawName: item.rawName,
+        quantity: item.quantity,
+      })),
+      shippingFee,
+      discount,
+      undefined,
+      existing.priceStatus === 'CONFIRMED' ? 'CONFIRMED' : undefined,
+    );
+
+    const rawExtractedData: Record<string, unknown> = {
+      parserVersion: 'hktvmall-waybill-v2',
+      reparsedAt: new Date().toISOString(),
+      filename: existing.pdfFilename,
+      pageCount: raw.pageCount,
+      orderNo: raw.orderNo,
+      waybillNo: raw.waybillNo,
+      merchantCode: raw.merchantCode,
+      storeName: raw.storeName,
+      deliveryCode: raw.deliveryCode,
+      routeCode: raw.routeCode,
+      packingColor: raw.packingColor,
+      handlingTag: raw.handlingTag,
+      customerName: raw.customerName,
+      shippingAddress: raw.shippingAddress,
+      deliveryDistrict: raw.deliveryDistrict,
+      sortingZone: raw.sortingZone,
+      pickupDate: raw.pickupDate,
+      pickupBatch: raw.pickupBatch,
+      deliveryDate: raw.deliveryDate,
+      deliveryTimeSlot: raw.deliveryTimeSlot,
+      orderDate: raw.orderDate,
+      items: raw.items,
+    };
+
+    const resolvedOrderDate =
+      (raw.orderDate ? parseOptionalDate(raw.orderDate) : null) ??
+      existing.orderDate ??
+      parseOptionalDate(deriveOrderDateFromOrderNo(existing.orderNo));
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.orderItem.deleteMany({ where: { orderId: id } });
+      return tx.order.update({
+        where: { id },
+        data: {
+          storeId: nextStoreId,
+          waybillNo: nextWaybillNo,
+          deliveryCode: raw.deliveryCode ?? existing.deliveryCode,
+          routeCode: raw.routeCode ?? existing.routeCode,
+          packingColor: raw.packingColor ?? existing.packingColor,
+          handlingTag: raw.handlingTag ?? existing.handlingTag,
+          customerName: raw.customerName ?? existing.customerName,
+          shippingAddress: raw.shippingAddress ?? existing.shippingAddress,
+          deliveryDistrict: raw.deliveryDistrict ?? existing.deliveryDistrict,
+          sortingZone: raw.sortingZone ?? existing.sortingZone,
+          pickupDate: raw.pickupDate ? parseOptionalDate(raw.pickupDate) : existing.pickupDate,
+          pickupBatch: raw.pickupBatch ?? existing.pickupBatch,
+          deliveryDate: raw.deliveryDate ? parseOptionalDate(raw.deliveryDate) : existing.deliveryDate,
+          deliveryTimeSlot: raw.deliveryTimeSlot ?? existing.deliveryTimeSlot,
+          orderDate: resolvedOrderDate,
+          totalAmount: computedTotal,
+          priceStatus: computedPriceStatus,
+          rawExtractedData: rawExtractedData as Prisma.InputJsonValue,
+          items: {
+            create: resolvedItems,
+          },
+        },
+        include: ORDER_INCLUDE,
+      });
+    });
+
     const breadcrumbs = await this.buildCategoryBreadcrumbMap();
     return this.mapOrder(updated, breadcrumbs);
   }

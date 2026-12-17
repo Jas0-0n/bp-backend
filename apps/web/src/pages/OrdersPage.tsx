@@ -6,6 +6,7 @@ import {
   Eye,
   FileText,
   FileUp,
+  Image as ImageIcon,
   Pencil,
   Plus,
   RotateCcw,
@@ -14,13 +15,14 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type {
-  CategoryDto,
-  OrderDto,
-  OrderStatus,
-  PriceStatus,
-  ProductDto,
-  StoreDto,
+import {
+  deriveOrderDateFromOrderNo,
+  type CategoryDto,
+  type OrderDto,
+  type OrderStatus,
+  type PriceStatus,
+  type ProductDto,
+  type StoreDto,
 } from '@hktvmall-oms/shared';
 import type { AdminOutletContext } from '@/components/layout/AdminLayout';
 import {
@@ -75,7 +77,7 @@ export const OrdersPage = () => {
   const [status, setStatus] = useState<OrderStatus | ''>('');
   const [priceStatus, setPriceStatus] = useState<PriceStatus | ''>('');
   const [hasPdf, setHasPdf] = useState<'' | 'true' | 'false'>('');
-  const [dateField, setDateField] = useState<'deliveryDate' | 'pickupDate'>('deliveryDate');
+  const [dateField, setDateField] = useState<'orderDate' | 'pickupDate' | 'deliveryDate'>('orderDate');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
 
@@ -136,10 +138,11 @@ export const OrdersPage = () => {
     void loadOrders();
   }, [loadOrders]);
 
-  // Support deep link from Dashboard (?orderId=... or ?action=new)
+  // Support deep link from Dashboard (?orderId=..., ?action=new, or ?search=...)
   useEffect(() => {
     const orderId = searchParams.get('orderId');
     const action = searchParams.get('action');
+    const querySearch = searchParams.get('search');
 
     if (orderId) {
       void fetchOrder(orderId)
@@ -153,6 +156,11 @@ export const OrdersPage = () => {
       setEditingOrder(null);
       setFocusPdfOnOpen(false);
       setFormOpen(true);
+      setSearchParams({}, { replace: true });
+    } else if (querySearch) {
+      setSearchInput(querySearch);
+      setSearch(querySearch);
+      setPage(1);
       setSearchParams({}, { replace: true });
     }
   }, [searchParams, setSearchParams]);
@@ -230,7 +238,7 @@ export const OrdersPage = () => {
             <Sparkles /> {rematching ? '回溯配對中...' : '回溯配對未配對 SKU'}
           </Button>
           <Button variant="outline" onClick={() => openCreateForm(true)}>
-            <FileUp /> Upload PDF 解析建單
+            <FileUp /> Upload PDF / 圖片建單
           </Button>
           <Button onClick={() => openCreateForm(false)}>
             <Plus /> 新增訂單
@@ -342,11 +350,12 @@ export const OrdersPage = () => {
               value={dateField}
               onChange={(e) => {
                 setPage(1);
-                setDateField(e.target.value as 'deliveryDate' | 'pickupDate');
+                setDateField(e.target.value as 'orderDate' | 'pickupDate' | 'deliveryDate');
               }}
             >
-              <option value="deliveryDate">按送貨日期</option>
+              <option value="orderDate">按客人下單日期</option>
               <option value="pickupDate">按取貨日期</option>
+              <option value="deliveryDate">按送貨日期</option>
             </select>
             <Input
               type="date"
@@ -406,7 +415,7 @@ export const OrdersPage = () => {
                 <TableHeader>
                   <TableRow>
                     <TableHead>訂單號 / 運單號</TableHead>
-                    <TableHead>取貨 / 送貨排程</TableHead>
+                    <TableHead>下單 / 取貨日期</TableHead>
                     <TableHead>收件人 / 地區</TableHead>
                     <TableHead>貨品明細</TableHead>
                     <TableHead className="text-right">預估總額 / 毛利</TableHead>
@@ -449,15 +458,16 @@ export const OrdersPage = () => {
 
                         <TableCell className="text-xs space-y-0.5 whitespace-nowrap">
                           <p>
-                            <span className="text-muted-foreground">送：</span>
-                            <span className="font-medium">{formatShortDate(ord.deliveryDate)}</span>
-                            {ord.deliveryTimeSlot && (
-                              <span className="text-muted-foreground"> {ord.deliveryTimeSlot}</span>
-                            )}
+                            <span className="text-muted-foreground">下單：</span>
+                            <span className="font-semibold text-foreground">
+                              {formatShortDate(
+                                ord.orderDate ?? deriveOrderDateFromOrderNo(ord.orderNo),
+                              )}
+                            </span>
                           </p>
-                          <p className="text-muted-foreground">
-                            取：{formatShortDate(ord.pickupDate)}
-                            {ord.pickupBatch ? ` (${ord.pickupBatch})` : ''}
+                          <p>
+                            <span className="text-muted-foreground">取貨：</span>
+                            <span className="font-medium">{formatShortDate(ord.pickupDate)}</span>
                           </p>
                         </TableCell>
 
@@ -502,9 +512,15 @@ export const OrdersPage = () => {
 
                         <TableCell className="text-center">
                           {ord.pdfUrl ? (
-                            <Badge variant="success" className="gap-1">
-                              <FileText className="h-3 w-3" /> PDF
-                            </Badge>
+                            /\.(jpe?g|png|webp|gif)$/i.test(ord.pdfKey ?? ord.pdfFilename ?? '') ? (
+                              <Badge variant="secondary" className="gap-1">
+                                <ImageIcon className="h-3 w-3" /> 圖片
+                              </Badge>
+                            ) : (
+                              <Badge variant="success" className="gap-1">
+                                <FileText className="h-3 w-3" /> PDF
+                              </Badge>
+                            )
                           ) : (
                             <span className="text-xs text-muted-foreground">—</span>
                           )}

@@ -159,7 +159,36 @@ export interface PaginatedOrdersResponse {
   pageSize: number;
 }
 
+export type DashboardPeriod = 'all' | '30d' | 'month';
+
+export interface TopSaleSkuDto {
+  skuKey: string;
+  skuCode: string | null;
+  productId: string | null;
+  name: string;
+  categoryBreadcrumb: string | null;
+  totalQuantity: number;
+  orderCount: number;
+  estimatedRevenue: number;
+  estimatedProfit: number | null;
+  hasPriceData: boolean;
+}
+
+export interface RepeatAddressDto {
+  addressKey: string;
+  displayAddress: string;
+  deliveryDistrict: string | null;
+  orderCount: number;
+  sameCustomerRepeat: boolean;
+  customerNames: string[];
+  totalQuantity: number;
+  totalEstimatedRevenue: number;
+  lastOrderDate: string | null;
+  topSkus: string[];
+}
+
 export interface DashboardSummaryDto {
+  period: DashboardPeriod;
   counts: {
     stores: number;
     categories: number;
@@ -169,6 +198,7 @@ export interface DashboardSummaryDto {
   };
   metrics: {
     totalOrders: number;
+    totalUnitsSold: number;
     pendingPickupOrders: number;
     totalEstimatedRevenue: number;
     totalEstimatedCost: number;
@@ -176,11 +206,17 @@ export interface DashboardSummaryDto {
     profitMarginPct: number | null;
     unmatchedOrdersCount: number;
     ordersWithPdfCount: number;
+    uniqueAddressesCount: number;
+    repeatAddressesCount: number;
+    repeatOrdersCount: number;
+    repeatAddressRatePct: number | null;
   };
   statusBreakdown: Array<{
     status: OrderStatus;
     count: number;
   }>;
+  topSkus: TopSaleSkuDto[];
+  repeatAddresses: RepeatAddressDto[];
   recentOrders: OrderDto[];
 }
 
@@ -219,6 +255,7 @@ export interface ParsedWaybillDto {
   pickupBatch: string | null;
   deliveryDate: string | null;
   deliveryTimeSlot: string | null;
+  orderDate: string | null;
   items: ParsedWaybillItemDto[];
   warnings: string[];
   rawTextPreview: string;

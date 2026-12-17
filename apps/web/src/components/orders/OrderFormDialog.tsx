@@ -10,14 +10,15 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type {
-  CategoryDto,
-  OrderDto,
-  OrderStatus,
-  ParsedWaybillDto,
-  ProductDto,
-  SkuMatchType,
-  StoreDto,
+import {
+  deriveOrderDateFromOrderNo,
+  type CategoryDto,
+  type OrderDto,
+  type OrderStatus,
+  type ParsedWaybillDto,
+  type ProductDto,
+  type SkuMatchType,
+  type StoreDto,
 } from '@hktvmall-oms/shared';
 import {
   createOrder,
@@ -111,6 +112,7 @@ export const OrderFormDialog = ({
   const [storeId, setStoreId] = useState('');
   const [status, setStatus] = useState<OrderStatus>('PENDING_PICKUP');
 
+  const [orderDate, setOrderDate] = useState('');
   const [pickupDate, setPickupDate] = useState('');
   const [pickupBatch, setPickupBatch] = useState('');
   const [deliveryDate, setDeliveryDate] = useState('');
@@ -163,6 +165,11 @@ export const OrderFormDialog = ({
       setWaybillNo(editingOrder.waybillNo ?? '');
       setStoreId(editingOrder.storeId ?? stores[0]?.id ?? '');
       setStatus(editingOrder.status);
+      setOrderDate(
+        toDateInputValue(editingOrder.orderDate) ||
+          deriveOrderDateFromOrderNo(editingOrder.orderNo) ||
+          '',
+      );
       setPickupDate(toDateInputValue(editingOrder.pickupDate));
       setPickupBatch(editingOrder.pickupBatch ?? '');
       setDeliveryDate(toDateInputValue(editingOrder.deliveryDate));
@@ -194,6 +201,7 @@ export const OrderFormDialog = ({
       setWaybillNo('');
       setStoreId(stores[0]?.id ?? '');
       setStatus('PENDING_PICKUP');
+      setOrderDate('');
       setPickupDate('');
       setPickupBatch('');
       setDeliveryDate('');
@@ -220,6 +228,8 @@ export const OrderFormDialog = ({
   const applyParsedWaybill = (data: ParsedWaybillDto) => {
     setParsedResult(data);
     if (data.orderNo) setOrderNo(data.orderNo);
+    const derivedDate = data.orderDate ?? deriveOrderDateFromOrderNo(data.orderNo);
+    if (derivedDate) setOrderDate(derivedDate);
     if (data.waybillNo) setWaybillNo(data.waybillNo);
     if (data.matchedStoreId) setStoreId(data.matchedStoreId);
     if (data.pickupDate) setPickupDate(data.pickupDate);
@@ -266,8 +276,13 @@ export const OrderFormDialog = ({
 
   const handleSelectPdfFile = (file: File | undefined) => {
     if (!file) return;
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      setError('僅支援上傳 PDF 格式檔案');
+    const lower = file.name.toLowerCase();
+    const isPdf = file.type === 'application/pdf' || lower.endsWith('.pdf');
+    const isImage =
+      ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+      /\.(jpe?g|png|webp)$/i.test(lower);
+    if (!isPdf && !isImage) {
+      setError('僅支援上傳 PDF 或圖片（JPG / PNG / WebP）格式檔案');
       return;
     }
     setError(null);
@@ -378,6 +393,7 @@ export const OrderFormDialog = ({
         pickupBatch: pickupBatch.trim() || null,
         deliveryDate: deliveryDate || null,
         deliveryTimeSlot: deliveryTimeSlot.trim() || null,
+        orderDate: orderDate || deriveOrderDateFromOrderNo(orderNo.trim()) || null,
         shippingFee: Number(shippingFee) || 0,
         discount: Number(discount) || 0,
         notes: notes.trim() || null,
@@ -415,10 +431,12 @@ export const OrderFormDialog = ({
         <DialogContent className="max-w-4xl">
           <DialogHeader>
             <DialogTitle>
-              {editingOrder ? `編輯訂單 ${editingOrder.orderNo}` : '新增 HKTV Mall 訂單（支援 PDF 自動解析）'}
+              {editingOrder
+                ? `編輯訂單 ${editingOrder.orderNo}`
+                : '新增 HKTV Mall 訂單（支援 PDF / 圖片自動解析）'}
             </DialogTitle>
             <DialogDescription>
-              拖入 HKTV Mall 出貨運單 PDF 即可自動擷取訂單號、運單、取送貨日期、收件人與括號 SKU 明細，核對後一鍵儲存。
+              拖入 HKTV Mall 出貨運單 PDF 或截圖／照片（JPG / PNG / WebP）即可自動擷取訂單號、下單與取貨日期、收件人與括號 SKU 明細，核對後一鍵儲存。
             </DialogDescription>
           </DialogHeader>
 
@@ -459,15 +477,15 @@ export const OrderFormDialog = ({
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">
                       {parsingPdf
-                        ? '正在自動解析 HKTV Mall 運單 PDF 與配對 SKU...'
+                        ? '正在自動解析運單 PDF / 圖片與配對 SKU...'
                         : pendingPdf
                           ? `已選取：${pendingPdf.name}（${(pendingPdf.size / 1024).toFixed(0)} KB）`
                           : editingOrder?.pdfFilename && !removeExistingPdf
                             ? `目前附件：${editingOrder.pdfFilename}`
-                            : '拖曳 HKTV Mall 出貨單 PDF 到此處，自動解析並預填整張表單'}
+                            : '拖曳 HKTV Mall 運單 PDF 或圖片到此處，自動解析並預填整張表單'}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      自動識別雙欄運單資訊與括號前綴 SKU（如 1145_275mLx6）· 支援上限 15MB
+                      支援 PDF 與 JPG / PNG / WebP 圖片（AI 視覺識別）· 上限 15MB
                     </p>
                   </div>
                 </div>
@@ -476,7 +494,7 @@ export const OrderFormDialog = ({
                   <input
                     ref={pdfInputRef}
                     type="file"
-                    accept="application/pdf,.pdf"
+                    accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                     className="hidden"
                     onChange={(e) => handleSelectPdfFile(e.target.files?.[0])}
                   />
@@ -500,8 +518,8 @@ export const OrderFormDialog = ({
                   >
                     <FileUp className="h-3.5 w-3.5" />
                     {pendingPdf || (editingOrder?.pdfFilename && !removeExistingPdf)
-                      ? '更換 PDF'
-                      : '選擇 PDF'}
+                      ? '更換檔案'
+                      : '選擇 PDF / 圖片'}
                   </Button>
                   {(pendingPdf || (editingOrder?.pdfFilename && !removeExistingPdf)) && (
                     <Button
@@ -579,7 +597,15 @@ export const OrderFormDialog = ({
                   id="orderNo"
                   placeholder="H261207516674"
                   value={orderNo}
-                  onChange={(e) => setOrderNo(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    const prevDerived = deriveOrderDateFromOrderNo(orderNo);
+                    const nextDerived = deriveOrderDateFromOrderNo(nextVal);
+                    setOrderNo(nextVal);
+                    if (nextDerived && (!orderDate || orderDate === prevDerived)) {
+                      setOrderDate(nextDerived);
+                    }
+                  }}
                   required
                 />
               </div>
@@ -628,9 +654,20 @@ export const OrderFormDialog = ({
             {/* Section 2: Logistics & Schedule */}
             <div className="rounded-lg border p-3.5 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                取貨、送貨與物流標籤
+                下單、取貨與物流排程
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="space-y-1">
+                  <Label htmlFor="orderDate" className="text-xs">
+                    客人下單日期 <span className="text-[10px] font-normal text-muted-foreground">(由單號自動推算)</span>
+                  </Label>
+                  <Input
+                    id="orderDate"
+                    type="date"
+                    value={orderDate}
+                    onChange={(e) => setOrderDate(e.target.value)}
+                  />
+                </div>
                 <div className="space-y-1">
                   <Label htmlFor="pickupDate" className="text-xs">取貨日期</Label>
                   <Input

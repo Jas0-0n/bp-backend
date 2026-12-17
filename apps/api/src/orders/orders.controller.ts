@@ -51,7 +51,7 @@ export class OrdersController {
     @Query('priceStatus') priceStatus?: PriceStatus,
     @Query('storeId') storeId?: string,
     @Query('hasPdf') hasPdf?: string,
-    @Query('dateField') dateField?: 'deliveryDate' | 'pickupDate' | 'createdAt',
+    @Query('dateField') dateField?: 'orderDate' | 'pickupDate' | 'deliveryDate' | 'createdAt',
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
     @Query('page') page?: string,
@@ -100,6 +100,11 @@ export class OrdersController {
   @Post(':id/rematch')
   rematchSingleOrder(@Param('id') id: string) {
     return this.ordersService.rematchUnmatched(id);
+  }
+
+  @Post(':id/reparse-pdf')
+  reparsePdf(@Param('id') id: string) {
+    return this.ordersService.reparsePdf(id);
   }
 
   @Post(':id/pdf')
