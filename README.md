@@ -2,6 +2,10 @@
 
 專為 HKTV Mall 商戶設計的前後端分離管理後台（Monorepo），用於管理 **三級產品分類樹**、**產品 SKU 主檔（售價／成本價／毛利率／圖片）**、以及 **HKTV Mall 出貨運單 PDF 存檔與訂單對帳**。
 
+> 📘 **新同事必看文件**：
+> - **[新人快速上手指南（docs/ONBOARDING.md）](docs/ONBOARDING.md)** — 專案背景、目錄導覽、核心設計、全部 API 清單、開發規範與常見踩坑排解
+> - **[互動式系統架構圖（docs/architecture.html）](docs/architecture.html)** — 瀏覽器直接開啟即可點選模組高亮上下游連線與職責說明
+
 ---
 
 ## 技術架構
@@ -87,7 +91,7 @@ pnpm dev
 | :--- | :--- | :--- |
 | **管理後台首頁（Dashboard）** | http://localhost:5173/ | 檢視資料庫與儲存連線狀態、核心數據統計卡片 |
 | **產品庫管理（SKU & 三級分類樹）** | http://localhost:5173/products | 新增／編輯／搜尋 SKU、上傳產品圖片、管理三級分類樹與毛利率 |
-| **HKTV Mall 歷史訂單** | http://localhost:5173/orders | 商戶訂單列表、上傳與預覽出貨單 PDF（Stage 3 上線） |
+| **HKTV Mall 歷史訂單** | http://localhost:5173/orders | 商戶訂單列表、上傳與自動解析出貨單 PDF、內嵌預覽與三層 SKU 配對 |
 | **後端 API 健康檢查** | http://localhost:3001/api/health | 檢查 NestJS、PostgreSQL 連線狀態與各資料表筆數 |
 | **資料庫視覺化工具（Prisma Studio）** | http://localhost:5555/ | 另開終端機執行 `pnpm db:studio` 後即可像試算表般檢視資料庫 |
 
